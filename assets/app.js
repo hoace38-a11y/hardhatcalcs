@@ -725,6 +725,139 @@
     }
   });
 
+  // Decking, fence, pavers, trim
+  const PAVERS = s => s === "m" ? [["100x200", "100 × 200 mm"], ["200x200", "200 × 200 mm"], ["300x300", "300 × 300 mm"], ["400x400", "400 × 400 mm"], ["600x600", "600 × 600 mm"]]
+    : [["4x8", "4 × 8 in"], ["6x6", "6 × 6 in"], ["6x9", "6 × 9 in"], ["12x12", "12 × 12 in"], ["16x16", "16 × 16 in"], ["24x24", "24 × 24 in"]];
+  const POSTW = { "4": 3.5, "6": 5.5, "100": 90, "150": 140 }; // actual post width: in, or mm
+  Object.assign(C, {
+    decking: {
+      fields: [
+        { id: "L", label: "Deck length, along the boards", u: "len", def: { m: 4.8, i: 16 } },
+        { id: "W", label: "Deck width, across the boards", u: "len", def: { m: 3.6, i: 12 } },
+        { id: "bw", label: "Board width (actual)", u: "fine", def: { m: 140, i: 5.5 } },
+        { id: "gap", label: "Gap between boards", u: "fine", def: { m: 5, i: 0.1875 } },
+        { id: "bl", label: "Board length", opts: s => s === "m" ? [["3.6", "3.6 m"], ["4.8", "4.8 m"], ["6", "6 m"]] : [["12", "12 ft"], ["16", "16 ft"], ["20", "20 ft"]], def: { m: "4.8", i: "16" } },
+        { id: "js", label: "Joist spacing", u: "small", def: { m: 40, i: 16 } },
+        { id: "w", label: "Extra for waste", u: "pct", def: { m: 10, i: 10 } }
+      ],
+      parts(v, s) {
+        const m = s === "m", across = m ? v.W * 1000 : v.W * 12;
+        const rows = up(across / (v.bw + v.gap));
+        const lin = rows * v.L, boards = up(lin * (1 + v.w / 100) / +v.bl);
+        const joists = up((m ? v.L * 100 : v.L * 12) / v.js) + 1;
+        return { rows, lin, boards, joists, screws: rows * joists * 2 };
+      },
+      qty(v, s) { return this.parts(v, s).boards; },
+      calc(v, s) {
+        const x = this.parts(v, s), lu = units.len[s];
+        return [
+          ["Deck boards to buy", f(x.boards, 0), 1],
+          ["Rows of boards", f(x.rows, 0)],
+          ["Total board length", f(x.lin, 1) + " " + lu],
+          ["Joists", f(x.joists, 0)],
+          ["Face screws, 2 per joist crossing", f(x.screws, 0)],
+          ["Deck area", f(v.L * v.W, 1) + " " + units.area[s]]
+        ];
+      },
+      pr: { m: "per board", i: "$ per board" }
+    },
+
+    fence: {
+      fields: [
+        { id: "L", label: "Fence length", u: "len", def: { m: 30, i: 100 } },
+        { id: "sp", label: "Post spacing", u: "len", def: { m: 2.4, i: 8 } },
+        { id: "r", label: "Rails per section", def: { m: 3, i: 3 } },
+        { id: "pw", label: "Picket width", u: "fine", def: { m: 140, i: 5.5 } },
+        { id: "pg", label: "Gap between pickets", u: "fine", def: { m: 0, i: 0 } },
+        { id: "post", label: "Post size", opts: s => s === "m" ? [["100", "100 × 100 mm"], ["150", "150 × 150 mm"]] : [["4", "4 × 4"], ["6", "6 × 6"]], def: { m: "100", i: "4" } },
+        { id: "hd", label: "Post hole diameter", u: "small", def: { m: 30, i: 12 } },
+        { id: "cd", label: "Concrete depth in each hole", u: "small", def: { m: 60, i: 24 } }
+      ],
+      parts(v, s) {
+        const m = s === "m", sections = up(v.L / v.sp), posts = sections + 1;
+        const pickets = up((m ? v.L * 1000 : v.L * 12) / (v.pw + v.pg));
+        const pw = POSTW[v.post] ?? 3.5;
+        // concrete around the post, per hole: m³ (metric, cm and mm inputs) or ft³ (US, inches)
+        const per = m ? (Math.PI * (v.hd / 100) ** 2 / 4 - (pw / 1000) ** 2) * v.cd / 100
+          : (Math.PI * v.hd ** 2 / 4 - pw * pw) * v.cd / 1728;
+        return { sections, posts, pickets, rails: sections * v.r, per: Math.max(0, per), conc: Math.max(0, per) * posts };
+      },
+      calc(v, s) {
+        const x = this.parts(v, s);
+        const conc = s === "m" ? [["Concrete for posts", f(x.conc, 3) + " m³"], ["25 kg bags of post mix (about 0.012 m³ each)", f(up(x.conc / 0.0117), 0)]]
+          : [["Concrete for posts", f(x.conc, 2) + " ft³"], ["50 lb bags of fast-setting mix (0.375 ft³ each)", f(up(x.conc / 0.375), 0)]];
+        return [
+          ["Posts", f(x.posts, 0), 1],
+          ["Rails", f(x.rails, 0)],
+          ["Pickets", f(x.pickets, 0)],
+          ["Sections", f(x.sections, 0)],
+          ...conc
+        ];
+      }
+    },
+
+    paver: {
+      fields: [
+        { id: "L", label: "Patio length", u: "len", def: { m: 4, i: 12 } },
+        { id: "W", label: "Patio width", u: "len", def: { m: 3, i: 10 } },
+        { id: "ps", label: "Paver size", opts: PAVERS, def: { m: "100x200", i: "4x8" } },
+        { id: "w", label: "Extra for cuts and breakage", u: "pct", def: { m: 10, i: 10 } },
+        { id: "bd", label: "Gravel base depth", u: "small", def: { m: 10, i: 4 } },
+        { id: "sd", label: "Bedding sand depth", u: "small", def: { m: 2.5, i: 1 } },
+        { id: "cx", label: "Extra base and sand for compaction", u: "pct", def: { m: 10, i: 10 } }
+      ],
+      parts(v, s) {
+        const m = s === "m", area = v.L * v.W, [a, b] = String(v.ps).split("x").map(Number);
+        const one = m ? a * b / 1e6 : a * b / 144;
+        const pavers = up(area / one * (1 + v.w / 100));
+        const k = m ? 100 : 12, c = 1 + v.cx / 100;
+        const base = area * v.bd / k * c, sand = area * v.sd / k * c; // m³ or ft³
+        return { area, pavers, base, sand };
+      },
+      qty(v, s) { return this.parts(v, s).pavers; },
+      calc(v, s) {
+        const x = this.parts(v, s), a = units.area[s];
+        return s === "m" ? [
+          ["Pavers to buy", f(x.pavers, 0), 1],
+          ["Gravel base", f(x.base, 2) + " m³ (" + f(x.base * 1.65, 2) + " t)"],
+          ["Bedding sand", f(x.sand, 2) + " m³ (" + f(x.sand * 1.6, 2) + " t)"],
+          ["Patio area", f(x.area, 2) + " " + a]
+        ] : [
+          ["Pavers to buy", f(x.pavers, 0), 1],
+          ["Gravel base", f(x.base / 27, 2) + " yd³ (" + f(x.base / 27 * 1.4, 2) + " tons)"],
+          ["Bedding sand", f(x.sand / 27, 2) + " yd³ (" + f(x.sand / 27 * 1.35, 2) + " tons)"],
+          ["Patio area", f(x.area, 1) + " " + a]
+        ];
+      },
+      pr: { m: "per paver", i: "$ per paver" }
+    },
+
+    trim: {
+      fields: [
+        { id: "L", label: "Room length", u: "len", def: { m: 4, i: 14 } },
+        { id: "W", label: "Room width", u: "len", def: { m: 3.5, i: 12 } },
+        { id: "d", label: "Number of doors", def: { m: 1, i: 1 } },
+        { id: "dw", label: "Door width", u: "len", def: { m: 0.9, i: 3 } },
+        { id: "pl", label: "Length of each piece", opts: s => s === "m" ? [["2.4", "2.4 m"], ["3", "3 m"], ["3.6", "3.6 m"], ["4.2", "4.2 m"], ["4.8", "4.8 m"]] : [["8", "8 ft"], ["10", "10 ft"], ["12", "12 ft"], ["14", "14 ft"], ["16", "16 ft"]], def: { m: "3.6", i: "12" } },
+        { id: "w", label: "Extra for cuts and waste", u: "pct", def: { m: 10, i: 10 } }
+      ],
+      len(v) { return Math.max(0, 2 * (v.L + v.W) - v.d * v.dw) * (1 + v.w / 100); },
+      qty(v) { return up(this.len(v) / +v.pl); },
+      calc(v, s) {
+        const lu = units.len[s], net = Math.max(0, 2 * (v.L + v.W) - v.d * v.dw);
+        return [
+          ["Pieces to buy", f(this.qty(v), 0), 1],
+          ["Length with waste", f(this.len(v), 1) + " " + lu],
+          ["Net length", f(net, 1) + " " + lu],
+          ["Room perimeter", f(2 * (v.L + v.W), 1) + " " + lu]
+        ];
+      },
+      unit: s => units.len[s], tl: "Total, with waste",
+      item(v, s) { return [`Room ${v.L} × ${v.W} ${units.len[s]}`, this.len(v)]; },
+      pr: { m: "per piece", i: "$ per piece" }
+    }
+  });
+
   // Every tool with a price unit gets an optional price box and an estimated cost line
   for (const c of Object.values(C)) {
     if (c.pr && !c.fields.some(fd => fd.id === "pr")) c.fields.push({ id: "pr", label: "Price, optional", ul: c.pr, def: { m: 0, i: 0 } });
