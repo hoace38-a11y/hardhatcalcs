@@ -22,7 +22,7 @@
 <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag('consent','default',{analytics_storage:'denied',ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',region:["AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IS", "IE", "IT", "LV", "LI", "LT", "LU", "MT", "NL", "NO", "PL", "PT", "RO", "SK", "SI", "ES", "SE", "GB", "CH"]});gtag('js',new Date());gtag('config','G-7H0LYZQSPW',{page_location:location.origin+location.pathname});addEventListener('load',function(){var s=document.createElement('script');s.async=true;s.src='https://www.googletagmanager.com/gtag/js?id=G-7H0LYZQSPW';document.head.appendChild(s)})</script>
 <link rel="preload" href="assets/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/archivo-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/style.css?v=67685175">
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "All calculators", "item": "https://hardhatcalcs.com/"}, {"@type": "ListItem", "position": 2, "name": "Concrete block fill calculator", "item": "https://hardhatcalcs.com/concrete-block-fill-calculator.html"}]}</script>
 </head>
 <body>
@@ -41,30 +41,31 @@
 <div class="wrap">
 <div class="ad" data-slot="top" hidden></div>
 <article>
-<h2>What to measure</h2>
+<nav class="toc" aria-label="On this page"><b>On this page</b><ol><li><a href="#what-to-measure">What to measure</a></li><li><a href="#how-the-block-fill-calculator-works">How the block fill calculator works</a></li><li><a href="#fill-per-block-used">Fill per block used</a></li><li><a href="#worked-example">Worked example</a></li><li><a href="#tips">Tips</a></li><li><a href="#frequently-asked-questions">Frequently asked questions</a></li><li><a href="#references">References</a></li><li><a href="#cite-this-calculator">Cite this calculator</a></li></ol></nav>
+<h2 id="what-to-measure">What to measure</h2>
 <figure class="dg"><svg viewBox="0 0 420 160" role="img" aria-label="Choose which cells get grout: every cell for a solid wall, or the reinforced cells only"><defs><marker id="ah" viewBox="0 0 8 8" refX="4" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0 0 8 4 0 8z"/></marker></defs><rect class="s" x="30" y="50" width="88" height="44"/><rect class="f" x="38" y="58" width="32" height="28"/><rect class="o" x="78" y="58" width="32" height="28"/><rect class="s" x="120" y="50" width="88" height="44"/><rect class="f" x="128" y="58" width="32" height="28"/><rect class="o" x="168" y="58" width="32" height="28"/><rect class="s" x="210" y="50" width="88" height="44"/><rect class="f" x="218" y="58" width="32" height="28"/><rect class="o" x="258" y="58" width="32" height="28"/><rect class="s" x="300" y="50" width="88" height="44"/><rect class="f" x="308" y="58" width="32" height="28"/><rect class="o" x="348" y="58" width="32" height="28"/><text class="t2" x="54" y="44" text-anchor="middle">filled cell</text><text class="t2" x="94" y="112" text-anchor="middle">empty cell</text><line class="m" x1="54" y1="128" x2="134" y2="128" marker-start="url(#ah)" marker-end="url(#ah)"/><text x="94" y="148" text-anchor="middle">Spacing</text><line class="m" x1="30" y1="22" x2="390" y2="22" marker-start="url(#ah)" marker-end="url(#ah)"/><text x="210" y="16" text-anchor="middle">Wall length</text></svg><figcaption>Choose which cells get grout: every cell for a solid wall, or the reinforced cells only</figcaption></figure>
-<h2>How the block fill calculator works</h2>
+<h2 id="how-the-block-fill-calculator-works">How the block fill calculator works</h2>
 <p>It counts the blocks, multiplies by the volume of the cores in one block, and scales for the share of cells you fill.</p>
 <p class="formula">Blocks = wall area (ft²) × 1.125
 Grout (ft³) = blocks × fill per block × share of cells filled × (1 + waste %)
 Cubic yards = ft³ ÷ 27</p>
-<h2>Fill per block used</h2>
+<h2 id="fill-per-block-used">Fill per block used</h2>
 <table class="tbl"><thead><tr><th>Block width</th><th>Fill per block</th><th>Blocks per cubic yard</th></tr></thead><tbody>
 <tr><td>6 in</td><td>0.225 ft³</td><td>about 120</td></tr><tr><td>8 in</td><td>0.27 ft³</td><td>about 100</td></tr><tr><td>10 in</td><td>0.34 ft³</td><td>about 80</td></tr><tr><td>12 in</td><td>0.42 ft³</td><td>about 65</td></tr></tbody></table>
 <p>These are typical figures. The 8 inch value is in line with QUIKRETE's statement that a 3,000 lb bag of fine grout fills about 110 standard blocks. Core sizes vary by maker, so measure yours and type the figure in if it differs.</p>
-<h2>Worked example</h2>
+<h2 id="worked-example">Worked example</h2>
 <p>An 8 inch wall 30 ft long and 8 ft high has 240 ft², or 270 blocks. Solid grouted, that is 270 × 0.27 = 72.9 ft³. With 10% for waste, order 80.2 ft³, or 2.97 yd³.</p>
-<h2>Tips</h2>
+<h2 id="tips">Tips</h2>
 <ul>
 <li>Grout runs into joints and gaps, so keep the waste allowance.</li>
 <li>Bond beams and lintels add grout along their length. Work them out separately.</li>
 <li>Pour in lifts no higher than your code or engineer allows, and consolidate each lift.</li>
 </ul>
-<h2>Frequently asked questions</h2>
+<h2 id="frequently-asked-questions">Frequently asked questions</h2>
 <div class="faq"><h3>How much grout does an 8-inch block take?</h3><p>About 0.25 to 0.27 ft³ per standard 8 × 8 × 16 in block. QUIKRETE states that a 3,000 lb bulk bag of its fine grout fills the cores of about 110 such blocks.</p><h3>Can I use concrete instead of grout?</h3><p>Masonry grout to ASTM C476 is a fluid mix with small aggregate, placed at a slump of 8 to 11 inches so it fills the cells and bonds to the bars. Many small jobs use bagged concrete mix thinned for pouring; check what your engineer or code allows.</p><h3>Do all the cells need filling?</h3><p>Only if the wall is designed to be solid grouted. Many reinforced walls grout only the cells with vertical bars, for example every 32 or 48 inches. Follow the structural drawings.</p><h3>How do I measure the fill for my blocks?</h3><p>Measure one core: width × length × block height, times the number of cores, gives the volume in cubic inches. Divide by 1,728 for cubic feet and type it into the optional box.</p></div>
-<h2>References</h2>
+<h2 id="references">References</h2>
 <ul class="refs"><li><a href="https://www.quikrete.com/PDFs/DATA_SHEET-Bulk%20Masonry%20Mortars%20&%20Grouts.pdf" rel="nofollow noopener">QUIKRETE Bulk Masonry Mortars and Grouts data sheet</a></li><li><a href="https://www.cmha.org/resource/tek-03-02a/" rel="nofollow noopener">Concrete Masonry and Hardscapes Association, TEK 3-2A, Grouting Concrete Masonry Walls</a></li><li><a href="https://www.astm.org" rel="nofollow noopener">ASTM C476, Standard Specification for Grout for Masonry</a></li></ul>
-<h2>Cite this calculator</h2>
+<h2 id="cite-this-calculator">Cite this calculator</h2>
 <div class="cite"><p id="cite">HardHat Calcs. “Concrete block fill calculator.” Updated December 2026. https://hardhatcalcs.com/concrete-block-fill-calculator.html</p><button type="button" data-copy="cite">Copy citation</button></div>
 <p class="fb">Something look wrong, or need another calculator? <a href="mailto:hello@hardhatcalcs.com?subject=Feedback%3A%20Concrete%20block%20fill%20calculator">Email us</a>.</p>
 <p class="note">These figures are estimates for planning and ordering. Site conditions, supplier products and local codes vary, so check quantities with your engineer, contractor or supplier before you buy.</p>
@@ -78,6 +79,6 @@ Cubic yards = ft³ ÷ 27</p>
 <div class="fcol"><b>Measurement</b><a href="square-footage-calculator.html">Square footage calculator</a><a href="feet-and-inches-calculator.html">Feet and inches calculator</a><a href="cubic-yard-calculator.html">Cubic yard calculator</a></div><div class="fcol"><b>Concrete and masonry</b><a href="concrete-calculator.html">Concrete calculator</a><a href="concrete-truck-calculator.html">Concrete truck order calculator</a><a href="rebar-calculator.html">Rebar calculator for slabs</a><a href="rebar-weight-calculator.html">Rebar weight calculator</a><a href="brick-calculator.html">Brick calculator</a><a href="mortar-calculator.html">Mortar calculator</a><a href="concrete-block-fill-calculator.html">Concrete block fill calculator</a><a href="sonotube-calculator.html">Sonotube and pier calculator</a><a href="concrete-block-calculator.html">Concrete block calculator</a></div><div class="fcol"><b>Site work and outdoor</b><a href="sand-calculator.html">Sand calculator</a><a href="paver-calculator.html">Paver calculator</a><a href="deck-calculator.html">Deck board calculator</a><a href="fence-calculator.html">Fence calculator</a><a href="asphalt-calculator.html">Asphalt calculator</a><a href="gravel-calculator.html">Gravel calculator</a></div><div class="fcol"><b>Framing, roofing and siding</b><a href="board-foot-calculator.html">Board foot calculator</a><a href="plywood-calculator.html">Plywood and OSB sheathing calculator</a><a href="roof-pitch-calculator.html">Roof pitch calculator</a><a href="rafter-calculator.html">Rafter length calculator</a><a href="siding-calculator.html">Siding calculator</a><a href="roofing-calculator.html">Roofing calculator</a><a href="stair-calculator.html">Stair calculator</a></div><div class="fcol"><b>Interior finishes</b><a href="tile-calculator.html">Tile calculator</a><a href="paint-calculator.html">Paint calculator</a><a href="flooring-calculator.html">Flooring calculator</a><a href="baseboard-calculator.html">Baseboard and trim calculator</a><a href="drywall-calculator.html">Drywall calculator</a></div>
 <div class="fcol"><b>HardHat Calcs</b><a href="about.html">About</a><a href="how-we-check.html">How we check</a><a href="contact.html">Contact</a><a href="privacy.html">Privacy policy</a><a href="terms.html">Terms of use</a></div>
 </div></footer>
-<script src="assets/app.js"></script>
+<script src="assets/app.js?v=6a80e01a"></script>
 </body>
 </html>
