@@ -995,6 +995,45 @@
     }
   });
 
+  // Wall framing: studs on layout plus corners, T-walls and openings; bottom and top plates
+  Object.assign(C, {
+    wall: {
+      fields: [
+        { id: "L", label: "Wall length", u: "len", def: { m: 12, i: 40 } },
+        { id: "sp", label: "Stud spacing, on center", opts: s => s === "m" ? [["300", "300 mm"], ["400", "400 mm"], ["600", "600 mm"]] : [["12", "12 in"], ["16", "16 in"], ["19.2", "19.2 in"], ["24", "24 in"]], def: { m: "400", i: "16" } },
+        { id: "co", label: "Corners", def: { m: 2, i: 2 } },
+        { id: "tee", label: "Wall intersections (T)", def: { m: 0, i: 0 } },
+        { id: "op", label: "Door and window openings", def: { m: 2, i: 2 } },
+        { id: "xs", label: "Extra studs at each corner, T and opening", def: { m: 2, i: 2 } },
+        { id: "tp", label: "Top plate", opts: [["2", "Double top plate"], ["1", "Single top plate"]], def: { m: "2", i: "2" } },
+        { id: "st", label: "Plate stock length", u: "len", def: { m: 4.8, i: 16 } },
+        { id: "w", label: "Extra for waste", u: "pct", def: { m: 10, i: 10 } }
+      ],
+      g(v, s) {
+        const sp = s === "m" ? +v.sp / 1000 : +v.sp / 12, ok = v.L > 0 && v.st > 0;
+        const lay = ok ? up(v.L / sp) + 1 : 0, extra = Math.max(0, v.xs) * (Math.max(0, v.co) + Math.max(0, v.tee) + Math.max(0, v.op));
+        const studs = lay + extra, pl = ok ? v.L * (1 + +v.tp) : 0;
+        return { ok, lay, extra, studs, order: ok ? up(studs * (1 + v.w / 100)) : 0, pl, plo: ok ? up(pl * (1 + v.w / 100) / v.st) : 0 };
+      },
+      qty(v, s) { return this.g(v, s).order; },
+      calc(v, s) {
+        const g = this.g(v, s), lu = units.len[s];
+        if (!g.ok) return [["Check the inputs", "Enter a wall length and a plate stock length above zero", 1]];
+        return [
+          ["Studs to order", f(g.order, 0) + " studs", 1],
+          ["Studs on the layout", f(g.lay, 0)],
+          ["Extra at corners, T's and openings", f(g.extra, 0)],
+          ["Studs before waste", f(g.studs, 0)],
+          ["Plate length, bottom and top", f(g.pl, 1) + " " + lu],
+          ["Plates to order", f(g.plo, 0) + " × " + f(v.st, 2) + " " + lu + " boards"]
+        ];
+      },
+      unit: () => "studs", tl: "Total studs",
+      item(v, s) { return [`${v.L} ${units.len[s]} wall at ${v.sp} ${s === "m" ? "mm" : "in"}`, this.g(v, s).order]; },
+      pr: { m: "per stud", i: "$ per stud" }
+    }
+  });
+
   // Every tool with a price unit gets an optional price box and an estimated cost line
   for (const c of Object.values(C)) {
     if (c.pr && !c.fields.some(fd => fd.id === "pr")) c.fields.push({ id: "pr", label: "Price, optional", ul: c.pr, def: { m: 0, i: 0 } });
