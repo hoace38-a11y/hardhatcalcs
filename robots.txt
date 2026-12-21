@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://hardhatcalcs.com/sitemap.xml
