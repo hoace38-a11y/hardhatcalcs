@@ -947,6 +947,54 @@
     }
   });
 
+  // Rebar grid for a slab or mat: bars each way, laps, stock bars, weight and ties
+  const USD = { "#3": 0.375, "#4": 0.5, "#5": 0.625, "#6": 0.75, "#7": 0.875, "#8": 1, "#9": 1.128, "#10": 1.27, "#11": 1.41 };
+  Object.assign(C, {
+    grid: {
+      fields: [
+        { id: "L", label: "Slab length", u: "len", def: { m: 10, i: 30 } },
+        { id: "W", label: "Slab width", u: "len", def: { m: 6, i: 20 } },
+        { id: "sp", label: "Bar spacing, center to center", u: "fine", def: { m: 300, i: 12 } },
+        { id: "c", label: "Edge cover, concrete outside the grid", u: "fine", def: { m: 75, i: 3 } },
+        { id: "bar", label: "Bar size", opts: s => s === "m" ? MM_BARS.map(d => [d, d + " mm"]) : US_BARS.map(b => [b[0], b[0]]), def: { m: "12", i: "#4" } },
+        { id: "st", label: "Stock bar length", u: "len", def: { m: 11.7, i: 20 } },
+        { id: "lap", label: "Lap splice length (from your drawings)", ul: { m: "bar diameters", i: "bar diameters" }, def: { m: 40, i: 40 } },
+        { id: "ly", label: "Layers", opts: [["1", "One layer"], ["2", "Two layers, top and bottom"]], def: { m: "1", i: "1" } },
+        { id: "w", label: "Extra for waste", u: "pct", def: { m: 5, i: 5 } }
+      ],
+      g(v, s) {
+        const k = s === "m" ? 1000 : 12, c = v.c / k, sp = v.sp / k, Lc = v.L - 2 * c, Wc = v.W - 2 * c;
+        const db = s === "m" ? +v.bar / 1000 : (USD[v.bar] || 0.5) / 12, lap = v.lap * db, ly = +v.ly;
+        const ok = Lc > 0 && Wc > 0 && sp > 0 && v.st > lap;
+        const run = x => x <= v.st ? 0 : up((x - v.st) / (v.st - lap));
+        const nA = ok ? up(Wc / sp) + 1 : 0, nB = ok ? up(Lc / sp) + 1 : 0, sA = ok ? run(Lc) : 0, sB = ok ? run(Wc) : 0;
+        const tot = ly * (nA * (Lc + sA * lap) + nB * (Wc + sB * lap));
+        const wpl = s === "m" ? (+v.bar) ** 2 / 162 : (US_BARS.find(b => b[0] === v.bar) || US_BARS[1])[1];
+        return { ok, Lc, Wc, nA, nB, sA, sB, lap, ly, tot, wpl, ww: tot * (1 + v.w / 100) };
+      },
+      qty(v, s) { const g = this.g(v, s); return g.ok ? up(g.ww / v.st) : 0; },
+      calc(v, s) {
+        const g = this.g(v, s), lu = units.len[s], m = s === "m";
+        if (!g.ok) return [["Check the inputs", "The slab must be larger than twice the cover, and a stock bar longer than one lap", 1]];
+        const wt = g.ww * g.wpl;
+        return [
+          ["Stock bars to order", f(this.qty(v, s), 0) + " × " + f(v.st, 2) + " " + lu + (m ? " bars, " + v.bar + " mm" : " bars, " + v.bar), 1],
+          ["Bars running along the length", f(g.ly * g.nA, 0) + " × " + f(g.Lc, 2) + " " + lu],
+          ["Bars running along the width", f(g.ly * g.nB, 0) + " × " + f(g.Wc, 2) + " " + lu],
+          ["Lap splices", f(g.ly * (g.nA * g.sA + g.nB * g.sB), 0) + ", each " + f(m ? g.lap * 1000 : g.lap * 12, 0) + (m ? " mm" : " in")],
+          ["Total bar length with laps", f(g.tot, 1) + " " + lu],
+          ["Length with waste", f(g.ww, 1) + " " + lu],
+          ["Weight with waste", m ? f(wt, 0) + " kg" : f(wt, 0) + " lb"],
+          m ? ["In tonnes", f(wt / 1000, 3) + " t"] : ["In short tons", f(wt / 2000, 2) + " tons"],
+          ["Crossings to tie", f(g.ly * g.nA * g.nB, 0)]
+        ];
+      },
+      unit: () => "bars", tl: "Total stock bars",
+      item(v, s) { return [`${v.L} × ${v.W} ${units.len[s]} at ${v.sp} ${units.fine[s]}${v.ly === "2" ? ", 2 layers" : ""}`, this.qty(v, s)]; },
+      pr: { m: "per bar", i: "$ per bar" }
+    }
+  });
+
   // Every tool with a price unit gets an optional price box and an estimated cost line
   for (const c of Object.values(C)) {
     if (c.pr && !c.fields.some(fd => fd.id === "pr")) c.fields.push({ id: "pr", label: "Price, optional", ul: c.pr, def: { m: 0, i: 0 } });
