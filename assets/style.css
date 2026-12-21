@@ -108,3 +108,5 @@ footer .logo{font-size:19px}
 .ltot{display:flex;justify-content:space-between;gap:12px;padding:12px 0 4px;font-weight:600}
 .ltot b{font:800 28px/1.1 Archivo,Inter,sans-serif;color:var(--acc)}
 .list .acts button{background:var(--bg);border-color:var(--line);color:var(--ink)}
+.faq h3{font-size:18px;margin:1.1em 0 .3em}.faq p{margin:0 0 .6em}
+.refs{padding-left:1.2em;font-size:15px}.refs li{margin:.3em 0}
