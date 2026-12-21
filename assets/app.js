@@ -617,6 +617,114 @@
     }
   });
 
+  // Roof pitch, rafters, siding, flooring
+  const shingle = r12 => r12 < 2 ? "Not allowed below 2:12" : r12 < 4 ? "Allowed, with double underlayment" : "Allowed, standard underlayment";
+  const nextLen = (x, list) => { const L = list.find(l => l >= x - 1e-9); return L === undefined ? null : L; };
+  Object.assign(C, {
+    pitch: {
+      fields: [
+        { id: "R", label: "Rise", u: "small", def: { m: 50, i: 6 } },
+        { id: "N", label: "Run", u: "small", def: { m: 100, i: 12 } }
+      ],
+      calc(v) {
+        const r12 = v.R / v.N * 12, ang = Math.atan2(v.R, v.N) * 180 / Math.PI;
+        return [
+          ["Roof pitch", f(r12, 2) + ":12", 1],
+          ["Angle", f(ang, 2) + "°"],
+          ["Slope", f(v.R / v.N * 100, 1) + "%"],
+          ["Pitch factor (rafter length per unit of run)", f(Math.sqrt(1 + (v.R / v.N) ** 2), 4)],
+          ["Asphalt shingles (IRC R905.2.2)", Number.isFinite(r12) ? shingle(r12) : "–"]
+        ];
+      }
+    },
+
+    rafter: {
+      fields: [
+        { id: "S", label: "Building span, wall to wall", u: "len", def: { m: 7.2, i: 24 } },
+        { id: "P", label: "Roof pitch", ul: { m: "degrees", i: "rise in 12" }, def: { m: 25, i: 6 } },
+        { id: "rb", label: "Ridge board thickness", u: "fine", def: { m: 38, i: 1.5 } },
+        { id: "oh", label: "Overhang, measured level", u: "small", def: { m: 30, i: 12 } },
+        { id: "B", label: "Building length", u: "len", def: { m: 12, i: 40 } },
+        { id: "sp", label: "Rafter spacing", u: "small", def: { m: 60, i: 16 } }
+      ],
+      calc(v, s) {
+        const m = s === "m";
+        // work in inches (US) or metres (metric)
+        const fac = m ? 1 / Math.cos(v.P * Math.PI / 180) : Math.sqrt(1 + (v.P / 12) ** 2);
+        const slope = m ? Math.tan(v.P * Math.PI / 180) : v.P / 12;
+        const run = m ? v.S / 2 - v.rb / 2000 : v.S * 6 - v.rb / 2;
+        const main = run * fac, ohl = (m ? v.oh / 100 : v.oh) * fac, tot = main + ohl;
+        const rise = (m ? v.S / 2 : v.S * 6) * slope;
+        const per = up((m ? v.B * 100 : v.B * 12) / v.sp) + 1;
+        const ang = m ? v.P : Math.atan(v.P / 12) * 180 / Math.PI;
+        const buy = m ? nextLen(tot, [2.4, 3, 3.6, 4.2, 4.8, 5.4, 6]) : nextLen(tot / 12, [8, 10, 12, 14, 16, 18, 20]);
+        const len = x => m ? f(x, 3) + " m" : ftin(x);
+        return [
+          ["Rafter length, with overhang", len(tot), 1],
+          ["Ridge to outside of wall", len(main)],
+          ["Overhang, along the rafter", len(ohl)],
+          ["Stock length to buy", buy === null ? (m ? "Longer than 6 m" : "Longer than 20 ft") : (m ? buy + " m" : buy + " ft")],
+          ["Rafters needed, both sides", f(per * 2, 0)],
+          ["Roof angle", f(ang, 2) + "°"],
+          ["Rise at the ridge", len(rise)]
+        ];
+      }
+    },
+
+    siding: {
+      fields: [
+        { id: "L", label: "Total length of walls", u: "len", def: { m: 40, i: 140 } },
+        { id: "H", label: "Wall height", u: "len", def: { m: 2.7, i: 9 } },
+        { id: "g", label: "Number of gable ends", def: { m: 2, i: 2 } },
+        { id: "gw", label: "Gable width", u: "len", def: { m: 9, i: 30 }, when: v => v.g > 0 },
+        { id: "gh", label: "Gable height", u: "len", def: { m: 2.3, i: 7.5 }, when: v => v.g > 0 },
+        { id: "op", label: "Doors and windows, total area", u: "area", def: { m: 11, i: 120 } },
+        { id: "w", label: "Extra for waste", u: "pct", def: { m: 10, i: 10 } }
+      ],
+      net(v) { return Math.max(0, v.L * v.H + (v.g > 0 ? v.g * v.gw * v.gh / 2 : 0) - v.op); },
+      qty(v, s) { const t = this.net(v) * (1 + v.w / 100); return s === "m" ? t : t / 100; },
+      calc(v, s) {
+        const net = this.net(v), t = net * (1 + v.w / 100), a = units.area[s];
+        return s === "m" ? [
+          ["Siding to buy", f(t, 1) + " m²", 1],
+          ["Without waste", f(net, 1) + " m²"],
+          ["Gable area", f(v.g > 0 ? v.g * v.gw * v.gh / 2 : 0, 1) + " m²"]
+        ] : [
+          ["Siding to buy", f(t / 100, 2) + " squares", 1],
+          ["Whole squares", f(up(t / 100), 0)],
+          ["In square feet", f(t, 0) + " " + a],
+          ["Without waste", f(net, 0) + " " + a],
+          ["Gable area", f(v.g > 0 ? v.g * v.gw * v.gh / 2 : 0, 0) + " " + a]
+        ];
+      },
+      pr: { m: "per m²", i: "$ per square" }
+    },
+
+    flooring: {
+      fields: [
+        { id: "L", label: "Room length", u: "len", def: { m: 4, i: 14 } },
+        { id: "W", label: "Room width", u: "len", def: { m: 3.5, i: 12 } },
+        { id: "box", label: "Coverage per box", ul: { m: "m²", i: "ft²" }, def: { m: 2, i: 20 } },
+        { id: "w", label: "Extra for cuts and waste", u: "pct", def: { m: 10, i: 10 } }
+      ],
+      tot(v) { return v.L * v.W * (1 + v.w / 100); },
+      boxes(v) { return up(this.tot(v) / v.box); },
+      qty(v) { return this.boxes(v) * v.box; },
+      calc(v, s) {
+        const a = units.area[s], b = this.boxes(v);
+        return [
+          ["Boxes to buy", f(b, 0), 1],
+          ["Area with waste", f(this.tot(v), 2) + " " + a],
+          ["Room area", f(v.L * v.W, 2) + " " + a],
+          ["Coverage you buy", f(b * v.box, 2) + " " + a]
+        ];
+      },
+      unit: s => units.area[s], tl: "Total, with waste",
+      item(v, s) { return [`Room ${v.L} × ${v.W} ${units.len[s]}`, this.tot(v)]; },
+      pr: { m: "per m²", i: "$ per ft²" }
+    }
+  });
+
   // Every tool with a price unit gets an optional price box and an estimated cost line
   for (const c of Object.values(C)) {
     if (c.pr && !c.fields.some(fd => fd.id === "pr")) c.fields.push({ id: "pr", label: "Price, optional", ul: c.pr, def: { m: 0, i: 0 } });
