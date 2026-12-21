@@ -335,6 +335,88 @@
     }
   });
 
+  // Area and volume: exact factors (1 ft = 0.3048 m, NIST SP 811)
+  const FT2 = 0.09290304, FT3 = 0.028316846592;
+  const isRect = v => v.shape === "rect", isCirc = v => v.shape === "circle";
+  Object.assign(C, {
+    sqft: {
+      fields: [
+        { id: "shape", label: "Shape", opts: [["rect", "Rectangle or square"], ["circle", "Circle"], ["tri", "Triangle"]], def: { m: "rect", i: "rect" } },
+        { id: "L", label: "Length", u: "len", def: { m: 4, i: 12 }, when: isRect },
+        { id: "W", label: "Width", u: "len", def: { m: 3.5, i: 14 }, when: isRect },
+        { id: "d", label: "Diameter", u: "len", def: { m: 3, i: 10 }, when: isCirc },
+        { id: "b", label: "Base", u: "len", def: { m: 4, i: 12 }, when: v => v.shape === "tri" },
+        { id: "h", label: "Height", u: "len", def: { m: 3, i: 10 }, when: v => v.shape === "tri" },
+        { id: "n", label: "How many", def: { m: 1, i: 1 } }
+      ],
+      area(v) {
+        const a = isRect(v) ? v.L * v.W : isCirc(v) ? Math.PI * v.d ** 2 / 4 : v.b * v.h / 2;
+        return a * v.n;
+      },
+      calc(v, s) {
+        const a = this.area(v);
+        return s === "m" ? [
+          ["Area", f(a, 2) + " m²", 1],
+          ["In square feet", f(a / FT2, 1) + " ft²"],
+          ["In hectares", f(a / 1e4, 4) + " ha"]
+        ] : [
+          ["Area", f(a, 2) + " ft²", 1],
+          ["In square yards", f(a / 9, 2) + " yd²"],
+          ["In square metres", f(a * FT2, 2) + " m²"],
+          ["In acres", f(a / 43560, 4) + " acres"]
+        ];
+      },
+      unit: s => units.area[s], tl: "Total area",
+      pr: { m: "per m²", i: "$ per ft²" },
+      qty(v) { return this.area(v); },
+      item(v, s) {
+        const lu = units.len[s];
+        const t = isRect(v) ? `Rectangle ${v.L} × ${v.W} ${lu}` : isCirc(v) ? `Circle Ø${v.d} ${lu}` : `Triangle, base ${v.b} ${lu}, height ${v.h} ${lu}`;
+        return [t + (v.n !== 1 ? ` × ${v.n}` : ""), this.area(v)];
+      }
+    },
+
+    cuyd: {
+      fields: [
+        { id: "shape", label: "Shape", opts: [["rect", "Rectangle or square"], ["circle", "Circle"]], def: { m: "rect", i: "rect" } },
+        { id: "L", label: "Length", u: "len", def: { m: 3, i: 10 }, when: isRect },
+        { id: "W", label: "Width", u: "len", def: { m: 1.2, i: 4 }, when: isRect },
+        { id: "d", label: "Diameter", u: "len", def: { m: 2, i: 6 }, when: isCirc },
+        { id: "D", label: "Depth", u: "small", def: { m: 15, i: 6 } },
+        { id: "n", label: "How many", def: { m: 1, i: 1 } },
+        { id: "bag", label: "Bag size", opts: s => s === "m" ? [["25", "25 L"], ["40", "40 L"], ["50", "50 L"], ["70", "70 L"]] : [["0.75", "0.75 ft³"], ["1", "1 ft³"], ["1.5", "1.5 ft³"], ["2", "2 ft³"], ["3", "3 ft³"]], def: { m: "50", i: "2" } }
+      ],
+      // m³ in metric, ft³ in US units
+      vol(v, s) {
+        const a = isRect(v) ? v.L * v.W : Math.PI * v.d ** 2 / 4;
+        return a * v.D / (s === "m" ? 100 : 12) * v.n;
+      },
+      calc(v, s) {
+        const x = this.vol(v, s), bag = +v.bag;
+        return s === "m" ? [
+          ["Volume", f(x, 2) + " m³", 1],
+          ["In cubic yards", f(x / FT3 / 27, 2) + " yd³"],
+          ["In litres", f(x * 1000, 0) + " L"],
+          ["Bags of " + bag + " L", f(up(x * 1000 / bag), 0)]
+        ] : [
+          ["Volume", f(x / 27, 2) + " yd³", 1],
+          ["In cubic feet", f(x, 1) + " ft³"],
+          ["In cubic metres", f(x * FT3, 2) + " m³"],
+          ["Bags of " + bag + " ft³", f(up(x / bag), 0)]
+        ];
+      },
+      unit: s => s === "m" ? "m³" : "yd³", tl: "Total volume",
+      pr: { m: "per m³", i: "$ per yd³" },
+      qty(v, s) { const x = this.vol(v, s); return s === "m" ? x : x / 27; },
+      item(v, s) {
+        const lu = units.len[s], su = units.small[s];
+        const t = (isRect(v) ? `${v.L} × ${v.W} ${lu}` : `Circle Ø${v.d} ${lu}`) + `, ${v.D} ${su} deep`;
+        const x = this.vol(v, s);
+        return [t + (v.n !== 1 ? ` × ${v.n}` : ""), s === "m" ? x : x / 27];
+      }
+    }
+  });
+
   // Every tool with a price unit gets an optional price box and an estimated cost line
   for (const c of Object.values(C)) {
     if (c.pr && !c.fields.some(fd => fd.id === "pr")) c.fields.push({ id: "pr", label: "Price, optional", ul: c.pr, def: { m: 0, i: 0 } });
@@ -382,7 +464,7 @@
       const u = cal.unit(st.s), sum = items.reduce((a, it) => a + it[1], 0);
       box.innerHTML = `<h3>Your list</h3><ol>${items.map((it, i) =>
         `<li><span>${it[0]}</span><b>${f(it[1], 2)} ${u}</b><button type="button" data-rm="${i}" aria-label="Remove item ${i + 1}">Remove</button></li>`).join("")}</ol>` +
-        `<div class="ltot"><span>Total, with waste</span><b>${f(sum, 2)} ${u}</b></div>` +
+        `<div class="ltot"><span>${cal.tl || "Total, with waste"}</span><b>${f(sum, 2)} ${u}</b></div>` +
         `<p class="acts"><button type="button" data-act="clear">Clear list</button></p>`;
     };
     let last = null;

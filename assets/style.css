@@ -110,3 +110,5 @@ footer .logo{font-size:19px}
 .list .acts button{background:var(--bg);border-color:var(--line);color:var(--ink)}
 .faq h3{font-size:18px;margin:1.1em 0 .3em}.faq p{margin:0 0 .6em}
 .refs{padding-left:1.2em;font-size:15px}.refs li{margin:.3em 0}
+.tbl{border-collapse:collapse;margin:8px 0 16px;font-size:16px;font-variant-numeric:tabular-nums}.tbl th,.tbl td{text-align:left;padding:8px 18px 8px 0;border-bottom:1px solid var(--line)}.tbl th{font-weight:600}
+main>.wrap>article:first-child{padding-top:32px}
