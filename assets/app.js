@@ -13,7 +13,8 @@
     vol: { m: "m³", i: "ft³" },
     pct: { m: "%", i: "%" }
   };
-  const up = Math.ceil;
+  // Round up, ignoring floating-point noise such as 44.00000000000001
+  const up = x => Math.ceil(Math.round(x * 1e6) / 1e6);
   const f = (n, d = 2) => Number.isFinite(n) ? n.toLocaleString("en-US", { maximumFractionDigits: d }) : "–";
 
   // ASTM A615 nominal weights, lb per foot
@@ -489,6 +490,130 @@
         const a = units.fine[s], b = units.len[s];
         return [`${v.n} × ${v.T} × ${v.W} ${a}, ${v.L} ${b} long`, this.qty(v, s)];
       }
+    }
+  });
+
+  // Sand, mortar, block core fill, concrete piers
+  const SPACE = s => s === "m" ? [["1", "Every cell (solid)"], ["0.5", "Every 2nd cell (400 mm)"], ["0.3333", "Every 3rd cell (600 mm)"], ["0.25", "Every 4th cell (800 mm)"], ["0.1667", "Every 6th cell (1200 mm)"]]
+    : [["1", "Every cell (solid)"], ["0.5", "Every 2nd cell (16 in on centre)"], ["0.3333", "Every 3rd cell (24 in)"], ["0.25", "Every 4th cell (32 in)"], ["0.1667", "Every 6th cell (48 in)"]];
+  // Typical fill per 8 × 16 in block, ft³ (8 in: about 100–110 blocks per cubic yard of grout)
+  const FILL = { "6": 0.225, "8": 0.27, "10": 0.34, "12": 0.42 };
+  // Bag yields: units laid per bag (QUIKRETE product data)
+  const MORTAR = { "80": [37, 13], "60": [27, 9], "mc": [144, 46], "30": [40, 12] };
+  const BAG_FT3 = { "80": 0.6, "60": 0.45 };
+  Object.assign(C, {
+    sand: {
+      fields: [
+        { id: "shape", label: "Shape", opts: [["rect", "Rectangle or square"], ["circle", "Circle"]], def: { m: "rect", i: "rect" } },
+        { id: "L", label: "Length", u: "len", def: { m: 4, i: 12 }, when: isRect },
+        { id: "W", label: "Width", u: "len", def: { m: 3, i: 10 }, when: isRect },
+        { id: "d", label: "Diameter", u: "len", def: { m: 2, i: 6 }, when: isCirc },
+        { id: "D", label: "Depth", u: "small", def: { m: 5, i: 2 } },
+        { id: "dn", label: "Weight of the sand", u: "dens", def: { m: 1.6, i: 1.35 } },
+        { id: "w", label: "Extra for compaction and waste", u: "pct", def: { m: 10, i: 10 } }
+      ],
+      vol(v, s) { const a = isRect(v) ? v.L * v.W : Math.PI * v.d ** 2 / 4; return a * v.D / (s === "m" ? 100 : 12) * (1 + v.w / 100); },
+      qty(v, s) { const x = this.vol(v, s); return (s === "m" ? x : x / 27) * v.dn; },
+      calc(v, s) {
+        const x = this.vol(v, s), wt = this.qty(v, s);
+        return s === "m" ? [
+          ["Sand to order", f(wt, 2) + " t", 1],
+          ["Volume", f(x, 2) + " m³"],
+          ["25 kg bags", f(up(wt * 1000 / 25), 0)]
+        ] : [
+          ["Sand to order", f(wt, 2) + " tons", 1],
+          ["Volume", f(x / 27, 2) + " yd³"],
+          ["In cubic feet", f(x, 1) + " ft³"],
+          ["50 lb bags", f(up(wt * 2000 / 50), 0)]
+        ];
+      },
+      pr: { m: "per tonne", i: "$ per ton" }
+    },
+
+    mortar: {
+      fields: [
+        { id: "u", label: "Laying", opts: [["b", "Standard bricks"], ["k", "8 × 8 × 16 in blocks"]], def: { m: "b", i: "b" } },
+        { id: "n", label: "Number of bricks or blocks", def: { m: 500, i: 500 } },
+        { id: "mix", label: "Mortar", opts: s => s === "m" ? [["30", "30 kg bags of mortar mix"]] : [["80", "80 lb bags of mortar mix"], ["60", "60 lb bags of mortar mix"], ["mc", "94 lb masonry cement + sand"]], def: { m: "30", i: "80" } },
+        { id: "y", label: "Your bag's yield, optional (units per bag)", def: { m: 0, i: 0 } },
+        { id: "w", label: "Extra for waste", u: "pct", def: { m: 10, i: 10 } }
+      ],
+      per(v) { return v.y > 0 ? v.y : (MORTAR[v.mix] || MORTAR["80"])[v.u === "k" ? 1 : 0]; },
+      qty(v) { return up(v.n * (1 + v.w / 100) / this.per(v)); },
+      calc(v, s) {
+        const bags = this.qty(v), per = this.per(v), unit = v.u === "k" ? "blocks" : "bricks";
+        const rows = [[v.mix === "mc" ? "Bags of masonry cement" : "Bags of mortar mix", f(bags, 0), 1], [unit[0].toUpperCase() + unit.slice(1) + " per bag", f(per, 0)]];
+        if (v.mix === "mc") rows.push(["Mason sand, 240 lb per bag", f(bags * 240, 0) + " lb (" + f(bags * 240 / 2000, 2) + " tons)"]);
+        rows.push(["Units with waste", f(up(v.n * (1 + v.w / 100)), 0)]);
+        return rows;
+      },
+      pr: { m: "per bag", i: "$ per bag" }
+    },
+
+    blockfill: {
+      fields: [
+        { id: "by", label: "Count by", opts: [["wall", "Wall size"], ["n", "Number of blocks"]], def: { m: "wall", i: "wall" } },
+        { id: "L", label: "Wall length", u: "len", def: { m: 10, i: 30 }, when: v => v.by === "wall" },
+        { id: "H", label: "Wall height", u: "len", def: { m: 2.4, i: 8 }, when: v => v.by === "wall" },
+        { id: "n", label: "Number of blocks", def: { m: 300, i: 270 }, when: v => v.by === "n" },
+        { id: "bw", label: "Block width", opts: s => s === "m" ? [["6", "150 mm"], ["8", "200 mm"], ["10", "250 mm"], ["12", "300 mm"]] : [["6", "6 in"], ["8", "8 in"], ["10", "10 in"], ["12", "12 in"]], def: { m: "8", i: "8" } },
+        { id: "sp", label: "Cells to fill", opts: SPACE, def: { m: "1", i: "1" } },
+        { id: "own", label: "Your measured fill per block, optional", ul: { m: "L", i: "ft³" }, def: { m: 0, i: 0 } },
+        { id: "w", label: "Extra for waste", u: "pct", def: { m: 10, i: 10 } }
+      ],
+      blocks(v, s) { return v.by === "n" ? v.n : v.L * v.H * (s === "m" ? 12.5 : 1.125); },
+      net(v, s) {
+        const per = v.own > 0 ? (s === "m" ? v.own / 1000 : v.own) : (s === "m" ? FILL[v.bw] * FT3 : FILL[v.bw]);
+        return this.blocks(v, s) * per * +v.sp; // m³ or ft³
+      },
+      qty(v, s) { const x = this.net(v, s) * (1 + v.w / 100); return s === "m" ? x : x / 27; },
+      calc(v, s) {
+        const net = this.net(v, s), x = net * (1 + v.w / 100), b = this.blocks(v, s);
+        return s === "m" ? [
+          ["Grout to order", f(x, 2) + " m³", 1],
+          ["In litres", f(x * 1000, 0) + " L"],
+          ["25 kg bags of concrete mix", f(up(x / 0.0117), 0)],
+          ["Without waste", f(net, 3) + " m³"],
+          ["Blocks in the wall", f(up(b), 0)]
+        ] : [
+          ["Grout to order", f(x / 27, 2) + " yd³", 1],
+          ["In cubic feet", f(x, 1) + " ft³"],
+          ["80 lb bags of concrete mix", f(up(x / 0.6), 0)],
+          ["Without waste", f(net / 27, 2) + " yd³"],
+          ["Blocks in the wall", f(up(b), 0)]
+        ];
+      },
+      pr: { m: "per m³", i: "$ per yd³" }
+    },
+
+    pier: {
+      fields: [
+        { id: "dia", label: "Tube diameter", opts: s => s === "m" ? ["150", "200", "250", "300", "350", "400", "450", "500", "600"].map(d => [d, d + " mm"]) : ["6", "8", "10", "12", "14", "16", "18", "20", "24"].map(d => [d, d + " in"]), def: { m: "300", i: "12" } },
+        { id: "H", label: "Height of each pier", u: "len", def: { m: 1.2, i: 4 } },
+        { id: "n", label: "Number of piers", def: { m: 6, i: 6 } },
+        { id: "w", label: "Extra for waste", u: "pct", def: { m: 5, i: 5 } }
+      ],
+      each(v, s) { const d = s === "m" ? v.dia / 1000 : v.dia / 12; return Math.PI * d * d / 4 * v.H; }, // m³ or ft³
+      tot(v, s) { return this.each(v, s) * v.n * (1 + v.w / 100); },
+      qty(v, s) { const x = this.tot(v, s); return s === "m" ? x : x / 27; },
+      calc(v, s) {
+        const one = this.each(v, s), x = this.tot(v, s);
+        return s === "m" ? [
+          ["Concrete needed", f(x, 2) + " m³", 1],
+          ["25 kg bags (about 0.012 m³ each)", f(up(x / 0.0117), 0)],
+          ["Each pier", f(one, 3) + " m³"],
+          ["Without waste", f(one * v.n, 2) + " m³"]
+        ] : [
+          ["Concrete needed", f(x / 27, 2) + " yd³", 1],
+          ["In cubic feet", f(x, 1) + " ft³"],
+          ["80 lb bags (0.60 ft³ each)", f(up(x / BAG_FT3["80"]), 0)],
+          ["60 lb bags (0.45 ft³ each)", f(up(x / BAG_FT3["60"]), 0)],
+          ["Each pier", f(one, 2) + " ft³"]
+        ];
+      },
+      unit: s => s === "m" ? "m³" : "yd³", tl: "Total, with waste",
+      item(v, s) { return [`${v.n} × Ø${v.dia} ${s === "m" ? "mm" : "in"}, ${v.H} ${units.len[s]} high`, this.qty(v, s)]; },
+      pr: { m: "per m³", i: "$ per yd³" }
     }
   });
 
