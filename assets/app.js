@@ -417,6 +417,81 @@
     }
   });
 
+  // Feet and inches, board feet
+  const gcd = (a, b) => b ? gcd(b, a % b) : a;
+  const frac16 = i => { const g = gcd(i, 16); return `${i / g}/${16 / g}`; };
+  const SIXT = Array.from({ length: 16 }, (_, i) => [String(i), i ? frac16(i) + " in" : "0"]);
+  const ftin = x => {
+    if (!Number.isFinite(x)) return "–";
+    let n = Math.round(Math.abs(x) * 16);
+    const neg = x < 0 && n > 0, ft = Math.floor(n / 192);
+    n -= ft * 192;
+    const inch = Math.floor(n / 16), r = n % 16;
+    return (neg ? "−" : "") + `${ft} ft ${inch}${r ? " " + frac16(r) : ""} in`;
+  };
+  const BFM3 = 0.002359737216; // one board foot (144 in³) in m³
+  const two = v => v.op === "add" || v.op === "sub";
+  Object.assign(C, {
+    ftin: {
+      one: true,
+      fields: [
+        { id: "aF", label: "First length: feet", def: { m: 10, i: 10 } },
+        { id: "aI", label: "First length: inches", def: { m: 6, i: 6 } },
+        { id: "aQ", label: "First length: fraction", opts: SIXT, def: { m: "8", i: "8" } },
+        { id: "op", label: "Operation", opts: [["add", "Add (+)"], ["sub", "Subtract (−)"], ["mul", "Multiply by a number (×)"], ["div", "Divide by a number (÷)"]], def: { m: "add", i: "add" } },
+        { id: "bF", label: "Second length: feet", def: { m: 5, i: 5 }, when: two },
+        { id: "bI", label: "Second length: inches", def: { m: 9, i: 9 }, when: two },
+        { id: "bQ", label: "Second length: fraction", opts: SIXT, def: { m: "2", i: "2" }, when: two },
+        { id: "k", label: "Number", def: { m: 2, i: 2 }, when: v => !two(v) }
+      ],
+      calc(v) {
+        const A = v.aF * 12 + v.aI + +v.aQ / 16, B = v.bF * 12 + v.bI + +v.bQ / 16;
+        const r = v.op === "add" ? A + B : v.op === "sub" ? A - B : v.op === "mul" ? A * v.k : A / v.k;
+        return [
+          ["Result, to the nearest 1/16 in", ftin(r), 1],
+          ["In inches", f(r, 4) + " in"],
+          ["In decimal feet", f(r / 12, 4) + " ft"],
+          ["In metres", f(r * 0.0254, 4) + " m"],
+          ["In millimetres", f(r * 25.4, 1) + " mm"]
+        ];
+      }
+    },
+
+    board: {
+      fields: [
+        { id: "T", label: "Thickness", u: "fine", def: { m: 50, i: 2 } },
+        { id: "W", label: "Width", u: "fine", def: { m: 150, i: 6 } },
+        { id: "L", label: "Length", u: "len", def: { m: 2.4, i: 8 } },
+        { id: "n", label: "Number of pieces", def: { m: 10, i: 10 } },
+        { id: "w", label: "Extra for waste", u: "pct", def: { m: 0, i: 0 } }
+      ],
+      // one piece: board feet in US units, m³ in metric
+      per: (v, s) => s === "m" ? v.T / 1000 * v.W / 1000 * v.L : v.T * v.W * v.L / 12,
+      qty(v, s) { return this.per(v, s) * v.n * (1 + v.w / 100); },
+      calc(v, s) {
+        const per = this.per(v, s), net = per * v.n, tot = this.qty(v, s);
+        return s === "m" ? [
+          ["Volume", f(tot, 3) + " m³", 1],
+          ["In board feet", f(tot / BFM3, 2) + " BF"],
+          ["Each piece", f(per, 4) + " m³"],
+          ["Without waste", f(net, 3) + " m³"]
+        ] : [
+          ["Board feet", f(tot, 2) + " BF", 1],
+          ["Each piece", f(per, 3) + " BF"],
+          ["Without waste", f(net, 2) + " BF"],
+          ["In cubic feet", f(tot / 12, 2) + " ft³"],
+          ["In cubic metres", f(tot * BFM3, 3) + " m³"]
+        ];
+      },
+      unit: s => s === "m" ? "m³" : "BF", tl: "Total",
+      pr: { m: "per m³", i: "$ per BF" },
+      item(v, s) {
+        const a = units.fine[s], b = units.len[s];
+        return [`${v.n} × ${v.T} × ${v.W} ${a}, ${v.L} ${b} long`, this.qty(v, s)];
+      }
+    }
+  });
+
   // Every tool with a price unit gets an optional price box and an estimated cost line
   for (const c of Object.values(C)) {
     if (c.pr && !c.fields.some(fd => fd.id === "pr")) c.fields.push({ id: "pr", label: "Price, optional", ul: c.pr, def: { m: 0, i: 0 } });
@@ -428,7 +503,7 @@
     const id = root.dataset.calc, cal = C[id], key = "hardhatcalcs:" + id;
     let st = { s: "i", v: { m: {}, i: {} } };
     try { const saved = JSON.parse(localStorage.getItem(key)); if (saved && saved.v) st = saved; } catch (e) {}
-    const fix = () => { if (!st.L) st.L = { m: [], i: [] }; };
+    const fix = () => { if (!st.L) st.L = { m: [], i: [] }; if (cal.one) st.s = "i"; };
     fix();
 
     const opts = fd => typeof fd.opts === "function" ? fd.opts(st.s) : fd.opts;
@@ -488,8 +563,8 @@
     const draw = () => {
       const v = vals();
       root.innerHTML =
-        `<div class="sys" role="group" aria-label="Units">${[["i", "US units"], ["m", "Metric"]].map(([k, t]) =>
-          `<button type="button" data-s="${k}" aria-pressed="${st.s === k}">${t}</button>`).join("")}</div>` +
+        (cal.one ? "" : `<div class="sys" role="group" aria-label="Units">${[["i", "US units"], ["m", "Metric"]].map(([k, t]) =>
+          `<button type="button" data-s="${k}" aria-pressed="${st.s === k}">${t}</button>`).join("")}</div>`) +
         `<form class="fields" novalidate>${shown(v).map(fd => {
           const fid = id + "-" + fd.id, u = fd.u ? units[fd.u][st.s] : fd.ul ? fd.ul[st.s] : "", cur = raw(fd);
           const ctl = fd.opts
