@@ -118,4 +118,5 @@ footer .logo{font-size:19px}
 main>.wrap>article:first-child{padding-top:32px}
 .calc{min-height:var(--hm,0)}@media(min-width:761px){.calc{min-height:var(--hd,0)}}.calc.ready{min-height:0}
 .fb{margin-top:18px;color:var(--mute)}
-@media print{header.top,footer,nav,.acts,.sys,.ad,.related,.crumbs,.fb,.list .acts,[data-rm]{display:none!important}body{background:#fff;color:#000}.calc{box-shadow:none;border:1px solid #999;break-inside:avoid}.out .big b{color:#000}a{color:#000;text-decoration:none}article{max-width:none}.dg svg{max-width:420px}}
+@media print{header.top,footer,nav,.acts,.cite button,.sys,.ad,.related,.crumbs,.fb,.list .acts,[data-rm]{display:none!important}body{background:#fff;color:#000}.calc{box-shadow:none;border:1px solid #999;break-inside:avoid}.out .big b{color:#000}a{color:#000;text-decoration:none}article{max-width:none}.dg svg{max-width:420px}}
+.cite{display:flex;flex-wrap:wrap;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}.cite p{margin:0;flex:1 1 320px;overflow-wrap:anywhere}.cite button{font:inherit;font-size:14px;font-weight:600;min-height:44px;padding:8px 16px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}

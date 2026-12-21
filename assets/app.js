@@ -1172,3 +1172,11 @@
     });
   }
 }
+
+// "Cite this calculator": copy the citation text
+document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click", () => {
+  const t = (document.getElementById(b.dataset.copy) || {}).textContent || "", label = b.textContent;
+  const done = m => { b.textContent = m; setTimeout(() => { b.textContent = label; }, 1800); };
+  try { navigator.clipboard.writeText(t).then(() => done("Copied"), () => done("Select the text to copy")); }
+  catch (e) { done("Select the text to copy"); }
+}));
