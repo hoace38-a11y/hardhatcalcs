@@ -71,7 +71,8 @@
           ["In cubic feet", f(tot, 1) + " ft³"],
           ["Without waste", f(net / 27, 2) + " yd³"],
           ["80 lb bags (0.60 ft³ each)", f(up(tot / 0.6), 0)],
-          ["60 lb bags (0.45 ft³ each)", f(up(tot / 0.45), 0)]
+          ["60 lb bags (0.45 ft³ each)", f(up(tot / 0.45), 0)],
+          ["50 lb bags (0.375 ft³ each)", f(up(tot / 0.375), 0)]
         ];
       },
       // One line for the running list: [description, quantity with waste], plus the list unit
@@ -858,6 +859,94 @@
     }
   });
 
+  // Asphalt, sheathing
+  Object.assign(C, {
+    asphalt: {
+      fields: [
+        { id: "L", label: "Length", u: "len", def: { m: 15, i: 50 } },
+        { id: "W", label: "Width", u: "len", def: { m: 3.6, i: 12 } },
+        { id: "T", label: "Compacted thickness", u: "small", def: { m: 5, i: 2 } },
+        { id: "dn", label: "Weight of compacted asphalt", ul: { m: "t/m³", i: "lb/ft³" }, def: { m: 2.34, i: 146 } },
+        { id: "w", label: "Extra for waste", u: "pct", def: { m: 5, i: 5 } }
+      ],
+      vol(v, s) { return v.L * v.W * v.T / (s === "m" ? 100 : 12) * (1 + v.w / 100); }, // m³ or ft³
+      qty(v, s) { const x = this.vol(v, s); return s === "m" ? x * v.dn : x * v.dn / 2000; },
+      calc(v, s) {
+        const x = this.vol(v, s), wt = this.qty(v, s);
+        return s === "m" ? [
+          ["Asphalt to order", f(wt, 2) + " t", 1],
+          ["Volume", f(x, 2) + " m³"],
+          ["Area paved", f(v.L * v.W, 1) + " m²"]
+        ] : [
+          ["Asphalt to order", f(wt, 2) + " tons", 1],
+          ["Volume", f(x / 27, 2) + " yd³"],
+          ["Area paved", f(v.L * v.W / 9, 1) + " yd² (" + f(v.L * v.W, 0) + " ft²)"],
+          ["Pounds per square yard", f(v.dn * v.T * 0.75, 0) + " lb"]
+        ];
+      },
+      pr: { m: "per tonne", i: "$ per ton" }
+    },
+
+    sheathing: {
+      fields: [
+        { id: "L", label: "Length of the surface", u: "len", def: { m: 12, i: 40 } },
+        { id: "W", label: "Width or height of the surface", u: "len", def: { m: 9, i: 30 } },
+        { id: "p", label: "Roof pitch (0 for walls and floors)", ul: { m: "degrees", i: "rise in 12" }, def: { m: 26.57, i: 6 } },
+        { id: "op", label: "Large openings to deduct", u: "area", def: { m: 0, i: 0 } },
+        { id: "sh", label: "Sheet size", opts: s => s === "m" ? [["2.88", "1.2 × 2.4 m"], ["2.97", "1.22 × 2.44 m"]] : [["32", "4 × 8 ft"], ["36", "4 × 9 ft"], ["40", "4 × 10 ft"]], def: { m: "2.88", i: "32" } },
+        { id: "w", label: "Extra for waste", u: "pct", def: { m: 10, i: 10 } }
+      ],
+      fac(v, s) { return s === "m" ? 1 / Math.cos(v.p * Math.PI / 180) : Math.sqrt(1 + (v.p / 12) ** 2); },
+      area(v, s) { return Math.max(0, v.L * v.W * this.fac(v, s) - v.op); },
+      qty(v, s) { return up(this.area(v, s) * (1 + v.w / 100) / +v.sh); },
+      calc(v, s) {
+        const a = units.area[s], ar = this.area(v, s);
+        return [
+          ["Sheets to buy", f(this.qty(v, s), 0), 1],
+          ["Area to cover", f(ar, s === "m" ? 2 : 0) + " " + a],
+          ["Area with waste", f(ar * (1 + v.w / 100), s === "m" ? 2 : 0) + " " + a],
+          ["Slope factor used", f(this.fac(v, s), 3)]
+        ];
+      },
+      unit: () => "sheets", tl: "Total sheets",
+      item(v, s) { return [`${v.L} × ${v.W} ${units.len[s]}${v.p > 0 ? ", pitch " + v.p : ""}`, this.qty(v, s)]; },
+      pr: { m: "per sheet", i: "$ per sheet" }
+    }
+  });
+
+  // Ready-mix truck order planner
+  Object.assign(C, {
+    truck: {
+      fields: [
+        { id: "V", label: "Concrete needed, from your takeoff", ul: { m: "m³", i: "yd³" }, def: { m: 18, i: 23.5 } },
+        { id: "w", label: "Extra for waste and overrun", u: "pct", def: { m: 5, i: 5 } },
+        { id: "cap", label: "Truck capacity", ul: { m: "m³", i: "yd³" }, def: { m: 7, i: 10 } },
+        { id: "mn", label: "Smallest load without a short-load fee", ul: { m: "m³", i: "yd³" }, def: { m: 2.5, i: 4 } },
+        { id: "pv", label: "Past pour: volume on the drawings, optional", ul: { m: "m³", i: "yd³" }, def: { m: 0, i: 0 } },
+        { id: "pu", label: "Past pour: concrete actually placed, optional", ul: { m: "m³", i: "yd³" }, def: { m: 0, i: 0 } }
+      ],
+      qty(v) { return v.V * (1 + v.w / 100); },
+      calc(v, s) {
+        const u = s === "m" ? " m³" : " yd³", order = this.qty(v);
+        const n = up(order / v.cap), full = Math.floor(Math.round(order / v.cap * 1e6) / 1e6);
+        let last = order - full * v.cap; if (last < 1e-6) last = 0;
+        const rows = [
+          ["Concrete to order", f(order, 2) + u, 1],
+          ["Trucks", f(n, 0)],
+          ["Full loads", full + " × " + f(v.cap, 2) + u + (last ? " + last load of " + f(last, 2) + u : "")],
+          ["Same-size loads instead", n + " × " + f(order / n, 2) + u],
+          ["Last load", !last ? "None, all loads full" : last < v.mn ? "Short load: expect a fee, or use same-size loads" : "OK, above the short-load size"]
+        ];
+        if (v.pv > 0 && v.pu > 0) {
+          const r = v.pu / v.pv;
+          rows.push(["Your measured overrun", f((r - 1) * 100, 1) + "%"], ["Order with your own overrun", f(v.V * r, 2) + u]);
+        }
+        return rows;
+      },
+      pr: { m: "per m³", i: "$ per yd³" }
+    }
+  });
+
   // Every tool with a price unit gets an optional price box and an estimated cost line
   for (const c of Object.values(C)) {
     if (c.pr && !c.fields.some(fd => fd.id === "pr")) c.fields.push({ id: "pr", label: "Price, optional", ul: c.pr, def: { m: 0, i: 0 } });
@@ -871,6 +960,15 @@
     try { const saved = JSON.parse(localStorage.getItem(key)); if (saved && saved.v) st = saved; } catch (e) {}
     const fix = () => { if (!st.L) st.L = { m: [], i: [] }; if (cal.one) st.s = "i"; };
     fix();
+    // A shared link (#u=i&L=12&W=10) sets the inputs, over anything saved in this browser
+    try {
+      const h = new URLSearchParams(location.hash.slice(1));
+      if (h.has("u")) {
+        const s = cal.one ? "i" : h.get("u") === "m" ? "m" : "i";
+        st.s = s; st.v[s] = {};
+        for (const fd of cal.fields) if (h.has(fd.id)) st.v[s][fd.id] = h.get(fd.id);
+      }
+    } catch (e) {}
 
     const opts = fd => typeof fd.opts === "function" ? fd.opts(st.s) : fd.opts;
     const raw = fd => st.v[st.s][fd.id] ?? fd.def[st.s];
@@ -893,7 +991,7 @@
       last = bad ? null : rows;
       root.querySelector(".out").innerHTML = rows.map(([t, n, big]) =>
         `<div${big ? ' class="big"' : ""}><span>${t}</span><b>${n}</b></div>`).join("") +
-        `<p class="acts"><button type="button" data-act="copy">Copy result</button>${cal.item && !bad ? '<button type="button" data-act="add">Add to list</button>' : ""}<button type="button" data-act="reset">Reset</button></p>`;
+        `<p class="acts"><button type="button" data-act="copy">Copy result</button><button type="button" data-act="link">Copy link</button>${cal.item && !bad ? '<button type="button" data-act="add">Add to list</button>' : ""}<button type="button" data-act="print">Print</button><button type="button" data-act="reset">Reset</button></p>`;
       list();
     };
     const list = () => {
@@ -956,6 +1054,17 @@
         if (Number.isFinite(it[1])) { st.L[st.s].push(it); save(); list(); a.textContent = "Added"; setTimeout(() => { a.textContent = "Add to list"; }, 1500); }
         return;
       }
+      if (a.dataset.act === "print") { window.print(); return; }
+      if (a.dataset.act === "link") {
+        const p = new URLSearchParams({ u: st.s });
+        for (const fd of shown(vals())) p.set(fd.id, String(raw(fd)));
+        const url = location.href.split("#")[0] + "#" + p;
+        try { history.replaceState(null, "", url); } catch (err) {}
+        const ok = t => { a.textContent = t; setTimeout(() => { a.textContent = "Copy link"; }, 1800); };
+        try { navigator.clipboard.writeText(url).then(() => ok("Link copied"), () => ok("Link is in the address bar")); }
+        catch (err) { ok("Link is in the address bar"); }
+        return;
+      }
       if (!last) return;
       const done = t => { a.textContent = t; setTimeout(() => { a.textContent = "Copy result"; }, 1800); };
       try { navigator.clipboard.writeText(copyText()).then(() => done("Copied"), () => done("Copy not allowed")); }
@@ -972,7 +1081,7 @@
 
     const hot = window.claude && window.claude.hot;
     if (hot && hot.snapshot) hot.snapshot(() => st);
-    const start = d => { if (d && d.v) st = d; fix(); draw(); };
+    const start = d => { if (d && d.v) st = d; fix(); draw(); root.classList.add("ready"); };
     if (hot && hot.ready) hot.ready(start); else start(null);
   }
 
