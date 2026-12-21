@@ -1,0 +1,494 @@
+// HardHat Calcs — calculators and ad loader. Plain script, no build step.
+{
+  // ---- After AdSense approves the site, fill these in (see README) ----
+  const CFG = { adClient: "", slots: { top: "", bottom: "" } };
+
+  const units = {
+    len: { m: "m", i: "ft" },
+    small: { m: "cm", i: "in" },
+    fine: { m: "mm", i: "in" },
+    area: { m: "m²", i: "ft²" },
+    cov: { m: "m²/L", i: "ft²/gal" },
+    dens: { m: "t/m³", i: "tons/yd³" },
+    vol: { m: "m³", i: "ft³" },
+    pct: { m: "%", i: "%" }
+  };
+  const up = Math.ceil;
+  const f = (n, d = 2) => Number.isFinite(n) ? n.toLocaleString("en-US", { maximumFractionDigits: d }) : "–";
+
+  // ASTM A615 nominal weights, lb per foot
+  const US_BARS = [["#3", 0.376], ["#4", 0.668], ["#5", 1.043], ["#6", 1.502], ["#7", 2.044], ["#8", 2.670], ["#9", 3.400], ["#10", 4.303], ["#11", 5.313]];
+  const MM_BARS = ["6", "8", "10", "12", "14", "16", "18", "20", "22", "25", "28", "32"];
+
+  const C = {
+    concrete: {
+      fields: [
+        { id: "shape", label: "Shape", opts: [["slab", "Slab, footing, beam or wall"], ["round", "Round slab"], ["rect", "Square or rectangular column"], ["col", "Round column, pier or Sonotube"], ["steps", "Steps"]], def: { m: "slab", i: "slab" } },
+        { id: "L", label: "Length", u: "len", def: { m: 4, i: 12 }, when: v => v.shape === "slab" },
+        { id: "W", label: "Width", u: "len", def: { m: 3, i: 10 }, when: v => v.shape === "slab" },
+        { id: "D", label: "Thickness", u: "small", def: { m: 10, i: 4 }, when: v => v.shape === "slab" },
+        { id: "a", label: "Side A", u: "small", def: { m: 40, i: 16 }, when: v => v.shape === "rect" },
+        { id: "b", label: "Side B", u: "small", def: { m: 40, i: 16 }, when: v => v.shape === "rect" },
+        { id: "dia", label: "Diameter", u: "small", def: { m: 30, i: 12 }, when: v => v.shape === "col" },
+        { id: "rd", label: "Diameter", u: "len", def: { m: 3, i: 10 }, when: v => v.shape === "round" },
+        { id: "rt", label: "Thickness", u: "small", def: { m: 10, i: 4 }, when: v => v.shape === "round" },
+        { id: "H", label: "Height", u: "len", def: { m: 3, i: 10 }, when: v => v.shape === "rect" || v.shape === "col" },
+        { id: "sw", label: "Step width", u: "len", def: { m: 1.2, i: 4 }, when: v => v.shape === "steps" },
+        { id: "sr", label: "Rise of each step", u: "small", def: { m: 18, i: 7 }, when: v => v.shape === "steps" },
+        { id: "sn", label: "Run of each step", u: "small", def: { m: 28, i: 11 }, when: v => v.shape === "steps" },
+        { id: "sc", label: "Number of steps", def: { m: 3, i: 3 }, when: v => v.shape === "steps" },
+        { id: "pl", label: "Top platform depth", u: "small", def: { m: 0, i: 0 }, when: v => v.shape === "steps" },
+        { id: "op", label: "Openings to deduct, total area", u: "area", def: { m: 0, i: 0 }, when: v => v.shape === "slab" },
+        { id: "vd", label: "Other voids to deduct", u: "vol", def: { m: 0, i: 0 } },
+        { id: "n", label: "How many", def: { m: 1, i: 1 } },
+        { id: "w", label: "Extra for waste", u: "pct", def: { m: 5, i: 5 } }
+      ],
+      vol(v, s) {
+        const k = s === "m" ? 100 : 12;
+        const steps = () => {
+          const r = v.sr / k, t = v.sn / k, n = Math.round(v.sc);
+          return v.sw * (t * r * n * (n + 1) / 2 + (v.pl / k) * r * n);
+        };
+        const gross = v.shape === "slab" ? v.L * v.W * (v.D / k)
+          : v.shape === "round" ? Math.PI * v.rd ** 2 / 4 * (v.rt / k)
+          : v.shape === "rect" ? (v.a / k) * (v.b / k) * v.H
+          : v.shape === "steps" ? steps()
+          : Math.PI * (v.dia / k) ** 2 / 4 * v.H;
+        const less = (v.shape === "slab" ? v.op * (v.D / k) : 0) + v.vd;
+        const net = Math.max(0, gross - less) * v.n;
+        return { net, tot: net * (1 + v.w / 100) };
+      },
+      calc(v, s) {
+        const { net, tot } = this.vol(v, s);
+        if (s === "m") return [
+          ["Concrete needed", f(tot, 2) + " m³", 1],
+          ["Without waste", f(net, 3) + " m³"],
+          ["25 kg pre-mix bags (about 0.012 m³ each)", f(up(tot / 0.0117), 0)]
+        ];
+        return [
+          ["Concrete needed", f(tot / 27, 2) + " yd³", 1],
+          ["In cubic feet", f(tot, 1) + " ft³"],
+          ["Without waste", f(net / 27, 2) + " yd³"],
+          ["80 lb bags (0.60 ft³ each)", f(up(tot / 0.6), 0)],
+          ["60 lb bags (0.45 ft³ each)", f(up(tot / 0.45), 0)]
+        ];
+      },
+      // One line for the running list: [description, quantity with waste], plus the list unit
+      unit: s => s === "m" ? "m³" : "yd³",
+      pr: { m: "per m³", i: "$ per yd³" },
+      qty(v, s) { const { tot } = this.vol(v, s); return s === "m" ? tot : tot / 27; },
+      item(v, s) {
+        const lu = units.len[s], su = units.small[s];
+        const t = v.shape === "slab" ? `Slab ${v.L} × ${v.W} ${lu}, ${v.D} ${su} thick`
+          : v.shape === "round" ? `Round slab Ø${v.rd} ${lu}, ${v.rt} ${su} thick`
+          : v.shape === "rect" ? `Column ${v.a} × ${v.b} ${su}, ${v.H} ${lu} high`
+          : v.shape === "steps" ? `${Math.round(v.sc)} steps, ${v.sw} ${lu} wide`
+          : `Round column Ø${v.dia} ${su}, ${v.H} ${lu} high`;
+        const { tot } = this.vol(v, s);
+        return [t + (v.n !== 1 ? ` × ${v.n}` : ""), s === "m" ? tot : tot / 27];
+      }
+    },
+
+    rebar: {
+      fields: [
+        { id: "bar", label: "Bar size", opts: s => s === "m" ? MM_BARS.map(d => [d, d + " mm"]) : US_BARS.map(b => [b[0], b[0]]), def: { m: "16", i: "#5" } },
+        { id: "len", label: "Length of each bar", u: "len", def: { m: 11.7, i: 20 } },
+        { id: "n", label: "Number of bars", def: { m: 50, i: 50 } }
+      ],
+      pr: { m: "per kg", i: "$ per lb" },
+      qty: (v, s) => s === "m" ? (+v.bar) ** 2 / 162 * v.len * v.n : (US_BARS.find(b => b[0] === v.bar) || US_BARS[2])[1] * v.len * v.n,
+      calc(v, s) {
+        if (s === "m") {
+          const d = +v.bar, kgm = d * d / 162, kg = kgm * v.len * v.n;
+          return [
+            ["Total weight", f(kg, 1) + " kg", 1],
+            ["In tonnes", f(kg / 1000, 3) + " t"],
+            ["Weight per metre", f(kgm, 3) + " kg/m"],
+            ["Total length", f(v.len * v.n, 1) + " m"]
+          ];
+        }
+        const lbft = (US_BARS.find(b => b[0] === v.bar) || US_BARS[2])[1], lb = lbft * v.len * v.n;
+        return [
+          ["Total weight", f(lb, 0) + " lb", 1],
+          ["In short tons", f(lb / 2000, 2) + " tons"],
+          ["In kilograms", f(lb * 0.45359, 0) + " kg"],
+          ["Weight per foot", lbft + " lb/ft"],
+          ["Total length", f(v.len * v.n, 0) + " ft"]
+        ];
+      }
+    },
+
+    brick: {
+      fields: [
+        { id: "L", label: "Wall length", u: "len", def: { m: 6, i: 20 } },
+        { id: "H", label: "Wall height", u: "len", def: { m: 2.7, i: 8 } },
+        { id: "o", label: "Doors and windows, total", u: "area", def: { m: 2, i: 20 } },
+        { id: "bl", label: "Brick length", u: "fine", def: { m: 215, i: 7.625 } },
+        { id: "bh", label: "Brick height", u: "fine", def: { m: 65, i: 2.25 } },
+        { id: "j", label: "Mortar joint", u: "fine", def: { m: 10, i: 0.375 } },
+        { id: "wy", label: "Wall thickness", opts: [["1", "One brick (single wythe)"], ["2", "Two bricks (double wythe)"]], def: { m: "1", i: "1" } },
+        { id: "w", label: "Extra for waste", u: "pct", def: { m: 5, i: 5 } }
+      ],
+      calc(v, s) {
+        const k = s === "m" ? 1e6 : 144, a = units.area[s];
+        const area = Math.max(0, v.L * v.H - v.o);
+        const per = k / ((v.bl + v.j) * (v.bh + v.j));
+        const net = area * per * +v.wy, tot = up(net * (1 + v.w / 100));
+        return [
+          ["Bricks to order", f(tot, 0), 1],
+          ["Without waste", f(up(net), 0)],
+          ["Bricks per " + a + ", one layer", f(per, 2)],
+          ["Net wall area", f(area, 2) + " " + a]
+        ];
+      }
+    },
+
+    tile: {
+      fields: [
+        { id: "L", label: "Floor or wall length", u: "len", def: { m: 4, i: 12 } },
+        { id: "W", label: "Floor or wall width", u: "len", def: { m: 3, i: 10 } },
+        { id: "tl", label: "Tile length", u: "small", def: { m: 60, i: 12 } },
+        { id: "tw", label: "Tile width", u: "small", def: { m: 60, i: 12 } },
+        { id: "w", label: "Extra for cuts and breakage", u: "pct", def: { m: 10, i: 10 } },
+        { id: "box", label: "Tiles per box", def: { m: 4, i: 10 } }
+      ],
+      pr: { m: "per m²", i: "$ per ft²" },
+      qty(v, s) { const k = s === "m" ? 1e4 : 144, ta = v.tl * v.tw / k; return up(v.L * v.W / ta * (1 + v.w / 100)) * ta; },
+      calc(v, s) {
+        const k = s === "m" ? 1e4 : 144, a = units.area[s];
+        const area = v.L * v.W, net = area / (v.tl * v.tw / k), tot = up(net * (1 + v.w / 100));
+        return [
+          ["Tiles to buy", f(tot, 0), 1],
+          ["Boxes", f(up(tot / v.box), 0)],
+          ["Without waste", f(up(net), 0)],
+          ["Area to cover", f(area, 2) + " " + a]
+        ];
+      }
+    },
+
+    paint: {
+      fields: [
+        { id: "L", label: "Room length", u: "len", def: { m: 4, i: 12 } },
+        { id: "W", label: "Room width", u: "len", def: { m: 3, i: 10 } },
+        { id: "H", label: "Wall height", u: "len", def: { m: 2.7, i: 8 } },
+        { id: "dr", label: "Doors", def: { m: 1, i: 1 } },
+        { id: "wn", label: "Windows", def: { m: 2, i: 2 } },
+        { id: "ce", label: "Paint the ceiling too", opts: [["no", "No"], ["yes", "Yes"]], def: { m: "no", i: "no" } },
+        { id: "co", label: "Coats", def: { m: 2, i: 2 } },
+        { id: "cv", label: "Coverage on the can", u: "cov", def: { m: 10, i: 350 } }
+      ],
+      pr: { m: "per litre", i: "$ per gallon" },
+      qty(v, s) { const m = s === "m"; return up(Math.max(0, 2 * (v.L + v.W) * v.H - v.dr * (m ? 1.89 : 21) - v.wn * (m ? 1.2 : 15) + (v.ce === "yes" ? v.L * v.W : 0)) * v.co / v.cv); },
+      calc(v, s) {
+        const m = s === "m", a = units.area[s];
+        const area = Math.max(0, 2 * (v.L + v.W) * v.H - v.dr * (m ? 1.89 : 21) - v.wn * (m ? 1.2 : 15) + (v.ce === "yes" ? v.L * v.W : 0));
+        const q = area * v.co / v.cv;
+        return m ? [
+          ["Paint needed", f(q, 1) + " L", 1],
+          ["Area to paint, one coat", f(area, 1) + " " + a],
+          ["Whole litres to buy", f(up(q), 0) + " L"]
+        ] : [
+          ["Paint needed", f(q, 2) + " gal", 1],
+          ["Area to paint, one coat", f(area, 0) + " " + a],
+          ["Whole gallons to buy", f(up(q), 0) + " gal"]
+        ];
+      }
+    }
+  };
+
+  // Units shared by masonry walls (brick and block)
+  const wallUnits = (v, s, label) => {
+    const k = s === "m" ? 1e6 : 144, a = units.area[s];
+    const area = Math.max(0, v.L * v.H - v.o);
+    const per = k / ((v.bl + v.j) * (v.bh + v.j));
+    const net = area * per * (+v.wy || 1), tot = up(net * (1 + v.w / 100));
+    return [
+      [label + " to order", f(tot, 0), 1],
+      ["Without waste", f(up(net), 0)],
+      [label + " per " + a, f(per, 3)],
+      ["Net wall area", f(area, 2) + " " + a]
+    ];
+  };
+  C.brick.calc = (v, s) => wallUnits(v, s, "Bricks");
+  const wallCount = (v, s) => {
+    const k = s === "m" ? 1e6 : 144;
+    return up(Math.max(0, v.L * v.H - v.o) * k / ((v.bl + v.j) * (v.bh + v.j)) * (+v.wy || 1) * (1 + v.w / 100));
+  };
+  Object.assign(C.brick, { pr: { m: "per brick", i: "$ per brick" }, qty: wallCount });
+
+  const openings = (v, m) => v.dr * (m ? 1.89 : 21) + v.wn * (m ? 1.2 : 15);
+
+  Object.assign(C, {
+    gravel: {
+      fields: [
+        { id: "L", label: "Length", u: "len", def: { m: 10, i: 30 } },
+        { id: "W", label: "Width", u: "len", def: { m: 3, i: 10 } },
+        { id: "D", label: "Depth", u: "small", def: { m: 10, i: 4 } },
+        { id: "dn", label: "Weight of the stone", u: "dens", def: { m: 1.65, i: 1.4 } },
+        { id: "w", label: "Extra for compaction", u: "pct", def: { m: 10, i: 10 } }
+      ],
+      pr: { m: "per tonne", i: "$ per ton" },
+      qty(v, s) { const m = s === "m", vol = v.L * v.W * v.D / (m ? 100 : 12); return (m ? vol : vol / 27) * (1 + v.w / 100) * v.dn; },
+      calc(v, s) {
+        const m = s === "m", vol = v.L * v.W * v.D / (m ? 100 : 12), a = units.area[s];
+        const net = m ? vol : vol / 27, tot = net * (1 + v.w / 100), wt = tot * v.dn;
+        return m ? [
+          ["Gravel to order", f(wt, 2) + " t", 1],
+          ["Volume", f(tot, 2) + " m³"],
+          ["Volume without extra", f(net, 2) + " m³"],
+          ["Area covered", f(v.L * v.W, 1) + " " + a]
+        ] : [
+          ["Gravel to order", f(wt, 2) + " tons", 1],
+          ["Volume", f(tot, 2) + " yd³"],
+          ["Volume without extra", f(net, 2) + " yd³"],
+          ["Area covered", f(v.L * v.W, 0) + " " + a]
+        ];
+      }
+    },
+
+    block: {
+      fields: [
+        { id: "L", label: "Wall length", u: "len", def: { m: 12, i: 40 } },
+        { id: "H", label: "Wall height", u: "len", def: { m: 2.4, i: 8 } },
+        { id: "o", label: "Doors and windows, total", u: "area", def: { m: 0, i: 0 } },
+        { id: "bl", label: "Block length", u: "fine", def: { m: 390, i: 15.625 } },
+        { id: "bh", label: "Block height", u: "fine", def: { m: 190, i: 7.625 } },
+        { id: "j", label: "Mortar joint", u: "fine", def: { m: 10, i: 0.375 } },
+        { id: "w", label: "Extra for waste", u: "pct", def: { m: 5, i: 5 } }
+      ],
+      calc: (v, s) => wallUnits(v, s, "Blocks"),
+      pr: { m: "per block", i: "$ per block" },
+      qty: wallCount
+    },
+
+    drywall: {
+      fields: [
+        { id: "L", label: "Room length", u: "len", def: { m: 4, i: 12 } },
+        { id: "W", label: "Room width", u: "len", def: { m: 3, i: 10 } },
+        { id: "H", label: "Wall height", u: "len", def: { m: 2.7, i: 8 } },
+        { id: "dr", label: "Doors", def: { m: 1, i: 1 } },
+        { id: "wn", label: "Windows", def: { m: 2, i: 2 } },
+        { id: "ce", label: "Include the ceiling", opts: [["yes", "Yes"], ["no", "No"]], def: { m: "yes", i: "yes" } },
+        { id: "sh", label: "Sheet size", opts: s => s === "m" ? [["2.88", "1.2 × 2.4 m"], ["3", "1.2 × 2.5 m"], ["3.6", "1.2 × 3.0 m"]] : [["32", "4 × 8 ft"], ["40", "4 × 10 ft"], ["48", "4 × 12 ft"]], def: { m: "2.88", i: "32" } },
+        { id: "w", label: "Extra for waste", u: "pct", def: { m: 10, i: 10 } }
+      ],
+      pr: { m: "per sheet", i: "$ per sheet" },
+      qty(v, s) { const m = s === "m"; return up(Math.max(0, 2 * (v.L + v.W) * v.H - openings(v, m) + (v.ce === "yes" ? v.L * v.W : 0)) / +v.sh * (1 + v.w / 100)); },
+      calc(v, s) {
+        const m = s === "m", a = units.area[s];
+        const area = Math.max(0, 2 * (v.L + v.W) * v.H - openings(v, m) + (v.ce === "yes" ? v.L * v.W : 0));
+        const net = area / +v.sh;
+        return [
+          ["Sheets to buy", f(up(net * (1 + v.w / 100)), 0), 1],
+          ["Without waste", f(up(net), 0)],
+          ["Area to cover", f(area, m ? 1 : 0) + " " + a]
+        ];
+      }
+    },
+
+    roofing: {
+      fields: [
+        { id: "L", label: "Roof length, with overhangs", u: "len", def: { m: 12, i: 40 } },
+        { id: "W", label: "Roof width, with overhangs", u: "len", def: { m: 9, i: 30 } },
+        { id: "p", label: "Roof pitch", opts: s => s === "m" ? ["10", "15", "20", "22.5", "25", "30", "35", "40", "45"].map(d => [d, d + "°"]) : ["2", "3", "4", "5", "6", "7", "8", "9", "10", "12"].map(r => [r, r + "/12"]), def: { m: "25", i: "6" } },
+        { id: "bp", label: "Bundles per square", def: { m: 3, i: 3 } },
+        { id: "w", label: "Extra for waste", u: "pct", def: { m: 10, i: 10 } }
+      ],
+      pr: { m: "per bundle", i: "$ per bundle" },
+      qty(v, s) {
+        const m = s === "m", k = m ? 1 / Math.cos(+v.p * Math.PI / 180) : Math.sqrt(1 + (+v.p / 12) ** 2);
+        return up(v.L * v.W * k * (1 + v.w / 100) / (m ? 9.2903 : 100) * v.bp);
+      },
+      calc(v, s) {
+        const m = s === "m", a = units.area[s];
+        const k = m ? 1 / Math.cos(+v.p * Math.PI / 180) : Math.sqrt(1 + (+v.p / 12) ** 2);
+        const area = v.L * v.W * k, gross = area * (1 + v.w / 100), sq = gross / (m ? 9.2903 : 100);
+        return [
+          ["Shingle bundles", f(up(sq * v.bp), 0), 1],
+          ["Roofing squares, with waste", f(sq, 2)],
+          ["Roof surface area", f(area, m ? 1 : 0) + " " + a],
+          ["Slope factor", f(k, 3)]
+        ];
+      }
+    },
+
+    stairs: {
+      fields: [
+        { id: "R", label: "Total rise, floor to floor", u: "fine", def: { m: 2700, i: 108 } },
+        { id: "mr", label: "Maximum riser height", u: "fine", def: { m: 180, i: 7.75 } },
+        { id: "t", label: "Tread depth", u: "fine", def: { m: 260, i: 10 } }
+      ],
+      calc(v, s) {
+        const m = s === "m", u = m ? " mm" : " in";
+        const n = up(v.R / v.mr), r = v.R / n, run = (n - 1) * v.t;
+        const str = Math.sqrt(v.R ** 2 + run ** 2), ang = Math.atan2(v.R, run) * 180 / Math.PI;
+        const ft = x => m ? "" : " (" + f(x / 12, 2) + " ft)";
+        return [
+          ["Number of risers", f(n, 0), 1],
+          ["Height of each riser", f(r, m ? 0 : 2) + u],
+          ["Number of treads", f(n - 1, 0)],
+          ["Total run", f(run, m ? 0 : 1) + u + ft(run)],
+          ["Stringer length, about", f(str, m ? 0 : 1) + u + ft(str)],
+          ["Stair angle", f(ang, 1) + "°"]
+        ];
+      }
+    }
+  });
+
+  // Every tool with a price unit gets an optional price box and an estimated cost line
+  for (const c of Object.values(C)) {
+    if (c.pr && !c.fields.some(fd => fd.id === "pr")) c.fields.push({ id: "pr", label: "Price, optional", ul: c.pr, def: { m: 0, i: 0 } });
+  }
+  const money = (x, s) => (s === "i" ? "$" : "") + x.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  const root = document.getElementById("calc");
+  if (root && C[root.dataset.calc]) {
+    const id = root.dataset.calc, cal = C[id], key = "hardhatcalcs:" + id;
+    let st = { s: "i", v: { m: {}, i: {} } };
+    try { const saved = JSON.parse(localStorage.getItem(key)); if (saved && saved.v) st = saved; } catch (e) {}
+    const fix = () => { if (!st.L) st.L = { m: [], i: [] }; };
+    fix();
+
+    const opts = fd => typeof fd.opts === "function" ? fd.opts(st.s) : fd.opts;
+    const raw = fd => st.v[st.s][fd.id] ?? fd.def[st.s];
+    const vals = () => {
+      const o = {};
+      for (const fd of cal.fields) o[fd.id] = fd.opts ? String(raw(fd)) : parseFloat(raw(fd));
+      return o;
+    };
+    const shown = v => cal.fields.filter(fd => !fd.when || fd.when(v));
+    const save = () => { try { localStorage.setItem(key, JSON.stringify(st)); } catch (e) {} };
+
+    const out = () => {
+      const v = vals();
+      const bad = shown(v).some(fd => !fd.opts && fd.id !== "pr" && !Number.isFinite(v[fd.id]));
+      const rows = bad ? [["Enter a number in every box", "–", 1]] : cal.calc(v, st.s);
+      if (!bad && cal.qty && v.pr > 0) {
+        const c = cal.qty(v, st.s) * v.pr;
+        if (Number.isFinite(c)) rows.push(["Estimated cost", money(c, st.s)]);
+      }
+      last = bad ? null : rows;
+      root.querySelector(".out").innerHTML = rows.map(([t, n, big]) =>
+        `<div${big ? ' class="big"' : ""}><span>${t}</span><b>${n}</b></div>`).join("") +
+        `<p class="acts"><button type="button" data-act="copy">Copy result</button>${cal.item && !bad ? '<button type="button" data-act="add">Add to list</button>' : ""}<button type="button" data-act="reset">Reset</button></p>`;
+      list();
+    };
+    const list = () => {
+      const box = root.querySelector(".list");
+      if (!box) return;
+      const items = st.L[st.s];
+      box.hidden = !items.length;
+      if (!items.length) { box.innerHTML = ""; return; }
+      const u = cal.unit(st.s), sum = items.reduce((a, it) => a + it[1], 0);
+      box.innerHTML = `<h3>Your list</h3><ol>${items.map((it, i) =>
+        `<li><span>${it[0]}</span><b>${f(it[1], 2)} ${u}</b><button type="button" data-rm="${i}" aria-label="Remove item ${i + 1}">Remove</button></li>`).join("")}</ol>` +
+        `<div class="ltot"><span>Total, with waste</span><b>${f(sum, 2)} ${u}</b></div>` +
+        `<p class="acts"><button type="button" data-act="clear">Clear list</button></p>`;
+    };
+    let last = null;
+    const copyText = () => {
+      const v = vals(), lines = [document.querySelector("h1").textContent];
+      for (const fd of shown(v)) {
+        const u = fd.u ? " " + units[fd.u][st.s] : fd.ul ? " " + fd.ul[st.s] : "";
+        const shownVal = fd.opts ? (opts(fd).find(o => String(o[0]) === v[fd.id]) || [, v[fd.id]])[1] : v[fd.id];
+        lines.push(`${fd.label}: ${shownVal}${u}`);
+      }
+      lines.push("—", ...last.map(([t, n]) => `${t}: ${n}`));
+      if (cal.item && st.L[st.s].length) {
+        const u = cal.unit(st.s), items = st.L[st.s];
+        lines.push("—", "List:", ...items.map((it, i) => `${i + 1}. ${it[0]}: ${f(it[1], 2)} ${u}`),
+          `Total: ${f(items.reduce((a, it) => a + it[1], 0), 2)} ${u}`);
+      }
+      lines.push(location.href.split("#")[0]);
+      return lines.join("\n");
+    };
+
+    const draw = () => {
+      const v = vals();
+      root.innerHTML =
+        `<div class="sys" role="group" aria-label="Units">${[["i", "US units"], ["m", "Metric"]].map(([k, t]) =>
+          `<button type="button" data-s="${k}" aria-pressed="${st.s === k}">${t}</button>`).join("")}</div>` +
+        `<form class="fields" novalidate>${shown(v).map(fd => {
+          const fid = id + "-" + fd.id, u = fd.u ? units[fd.u][st.s] : fd.ul ? fd.ul[st.s] : "", cur = raw(fd);
+          const ctl = fd.opts
+            ? `<select id="${fid}" data-f="${fd.id}">${opts(fd).map(([k, t]) => `<option value="${k}"${String(k) === String(cur) ? " selected" : ""}>${t}</option>`).join("")}</select>`
+            : `<input id="${fid}" data-f="${fd.id}" type="number" inputmode="decimal" min="0" step="any" value="${cur}">`;
+          return `<label for="${fid}"><span>${fd.label}${u ? ` <em>(${u})</em>` : ""}</span>${ctl}</label>`;
+        }).join("")}</form>` +
+        `<div class="out" aria-live="polite"></div>` + (cal.item ? `<div class="list" hidden></div>` : "");
+      out();
+    };
+
+    root.addEventListener("click", e => {
+      const b = e.target.closest("[data-s]");
+      if (b && b.dataset.s !== st.s) { st.s = b.dataset.s; save(); draw(); return; }
+      const rm = e.target.closest("[data-rm]");
+      if (rm) { st.L[st.s].splice(+rm.dataset.rm, 1); save(); list(); return; }
+      const a = e.target.closest("[data-act]");
+      if (!a) return;
+      if (a.dataset.act === "reset") { st.v[st.s] = {}; save(); draw(); return; }
+      if (a.dataset.act === "clear") { st.L[st.s] = []; save(); list(); return; }
+      if (a.dataset.act === "add") {
+        const it = cal.item(vals(), st.s);
+        if (Number.isFinite(it[1])) { st.L[st.s].push(it); save(); list(); a.textContent = "Added"; setTimeout(() => { a.textContent = "Add to list"; }, 1500); }
+        return;
+      }
+      if (!last) return;
+      const done = t => { a.textContent = t; setTimeout(() => { a.textContent = "Copy result"; }, 1800); };
+      try { navigator.clipboard.writeText(copyText()).then(() => done("Copied"), () => done("Copy not allowed")); }
+      catch (err) { done("Copy not allowed"); }
+    });
+    root.addEventListener("input", e => {
+      const k = e.target.dataset.f;
+      if (!k) return;
+      st.v[st.s][k] = e.target.value;
+      save();
+      if (e.target.tagName === "SELECT") { draw(); document.getElementById(e.target.id)?.focus(); } else out();
+    });
+    root.addEventListener("submit", e => e.preventDefault());
+
+    const hot = window.claude && window.claude.hot;
+    if (hot && hot.snapshot) hot.snapshot(() => st);
+    const start = d => { if (d && d.v) st = d; fix(); draw(); };
+    if (hot && hot.ready) hot.ready(start); else start(null);
+  }
+
+  // Home page: filter calculators as you type
+  const q = document.getElementById("q");
+  if (q) {
+    const filter = () => {
+      const words = q.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+      let any = false;
+      document.querySelectorAll("#tools .cat").forEach(sec => {
+        let n = 0;
+        sec.querySelectorAll(".card").forEach(c => {
+          const hit = words.every(w => c.dataset.k.includes(w));
+          c.hidden = !hit; if (hit) n++;
+        });
+        sec.hidden = !n; if (n) any = true;
+      });
+      document.getElementById("none").hidden = any;
+    };
+    q.addEventListener("input", filter);
+    const hot = window.claude && window.claude.hot;
+    if (hot && hot.snapshot) hot.snapshot(() => ({ q: q.value }));
+    const start = d => { if (d && typeof d.q === "string") q.value = d.q; filter(); };
+    if (hot && hot.ready) hot.ready(start); else start(null);
+  }
+
+  // Ads: nothing loads until CFG.adClient is filled in.
+  if (CFG.adClient) {
+    const sc = document.createElement("script");
+    sc.async = true;
+    sc.crossOrigin = "anonymous";
+    sc.src = "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=" + CFG.adClient;
+    document.head.appendChild(sc);
+    document.querySelectorAll(".ad").forEach(el => {
+      const slot = CFG.slots[el.dataset.slot];
+      if (!slot) return;
+      el.hidden = false;
+      el.innerHTML = `<ins class="adsbygoogle" style="display:block" data-ad-client="${CFG.adClient}" data-ad-slot="${slot}" data-ad-format="auto" data-full-width-responsive="true"></ins>`;
+      (window.adsbygoogle = window.adsbygoogle || []).push({});
+    });
+  }
+}
