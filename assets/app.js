@@ -1219,3 +1219,25 @@ document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click"
   try { navigator.clipboard.writeText(t).then(() => done("Copied"), () => done("Select the text to copy")); }
   catch (e) { done("Select the text to copy"); }
 }));
+
+// "Recently used": the last calculators this visitor opened, kept only in this browser
+(() => {
+  const KEY = "hh_recent";
+  let list = [];
+  try { list = JSON.parse(localStorage.getItem(KEY) || "[]"); } catch (e) { list = []; }
+  if (!Array.isArray(list)) list = [];
+  const ok = x => x && /^[a-z0-9-]+\.html$/.test(x.f) && typeof x.t === "string";
+  list = list.filter(ok);
+  if (document.getElementById("calc")) {
+    const f = location.pathname.split("/").pop() || "", t = ((document.querySelector("h1") || {}).textContent || "").trim();
+    if (ok({ f, t }) && t) {
+      list = [{ f, t }].concat(list.filter(x => x.f !== f)).slice(0, 6);
+      try { localStorage.setItem(KEY, JSON.stringify(list)); } catch (e) { /* storage blocked: nothing to remember */ }
+    }
+  }
+  const chips = document.getElementById("chips");
+  if (chips && list.length) {
+    const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    chips.innerHTML = "<span>Recently used:</span>" + list.map(x => `<a href="${x.f}">${esc(x.t.replace(/ calculator\b/i, ""))}</a>`).join("");
+  }
+})();
