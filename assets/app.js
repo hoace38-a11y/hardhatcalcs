@@ -922,6 +922,8 @@
         { id: "w", label: "Extra for waste and overrun", u: "pct", def: { m: 5, i: 5 } },
         { id: "cap", label: "Truck capacity", ul: { m: "m³", i: "yd³" }, def: { m: 7, i: 10 } },
         { id: "mn", label: "Smallest load without a short-load fee", ul: { m: "m³", i: "yd³" }, def: { m: 2.5, i: 4 } },
+        { id: "rate", label: "Placement rate of your pump or crew (0 to skip)", ul: { m: "m³/h", i: "yd³/h" }, def: { m: 20, i: 30 } },
+        { id: "rt", label: "Truck round trip: plant to site and back", ul: { m: "min", i: "min" }, def: { m: 60, i: 60 } },
         { id: "pv", label: "Past pour: volume on the drawings, optional", ul: { m: "m³", i: "yd³" }, def: { m: 0, i: 0 } },
         { id: "pu", label: "Past pour: concrete actually placed, optional", ul: { m: "m³", i: "yd³" }, def: { m: 0, i: 0 } }
       ],
@@ -937,6 +939,12 @@
           ["Same-size loads instead", n + " × " + f(order / n, 2) + u],
           ["Last load", !last ? "None, all loads full" : last < v.mn ? "Short load: expect a fee, or use same-size loads" : "OK, above the short-load size"]
         ];
+        if (v.rate > 0 && v.rt > 0 && n > 0) {
+          const gap = v.cap / v.rate * 60, rot = up(v.rt / gap), tm = Math.round(order / v.rate * 60);
+          rows.push(["Truck spacing", f(gap, 0) + " min apart"],
+            ["Trucks in rotation", rot >= n ? f(n, 0) + ", every load at once" : rot + ", or " + (rot + 1) + " with a spare"],
+            ["Pour time at this rate", tm < 60 ? tm + " min" : Math.floor(tm / 60) + " h" + (tm % 60 ? " " + tm % 60 + " min" : "")]);
+        }
         if (v.pv > 0 && v.pu > 0) {
           const r = v.pu / v.pv;
           rows.push(["Your measured overrun", f((r - 1) * 100, 1) + "%"], ["Order with your own overrun", f(v.V * r, 2) + u]);
