@@ -1038,7 +1038,44 @@
       },
       unit: () => "studs", tl: "Total studs",
       item(v, s) { return [`${v.L} ${units.len[s]} wall at ${v.sp} ${s === "m" ? "mm" : "in"}`, this.g(v, s).order]; },
-      pr: { m: "per stud", i: "$ per stud" }
+      pr: { m: "per stud", i: "$ per stud" }    },
+    mix: {
+      fields: [
+        { id: "V", label: "Concrete needed", ul: { m: "m³", i: "yd³" }, def: { m: 1, i: 1 } },
+        { id: "bag", label: "Portland cement bag", opts: s => s === "m" ? [["50", "50 kg"], ["42.5", "42.5 kg"], ["25", "25 kg"]] : [["94", "94 lb"], ["47", "47 lb"]], def: { m: "50", i: "94" } },
+        { id: "y", label: "Your yield per bag (0 = use the 1:2:3 figure)", ul: { m: "m³", i: "ft³" }, def: { m: 0, i: 0 } },
+        { id: "w", label: "Extra for waste", u: "pct", def: { m: 5, i: 5 } }
+      ],
+      // 1 : 2 : 3 by volume. A 94 lb bag of Portland cement is 1 ft³ loose and makes about 4.5 ft³ of concrete
+      // with 2 ft³ of sand, 3 ft³ of gravel and about 6 gal of water (Sakrete Portland Cement Type I-II data sheet).
+      g(v, s) {
+        const m = s === "m", bag = +v.bag, K = 0.45359237 / 0.028316846592, loose = m ? bag / (94 * K) : bag / 94; // K: kg/m³ per lb/ft³
+        const y = v.y > 0 ? v.y : 4.5 * loose, need = (m ? v.V : v.V * 27) * (1 + v.w / 100);
+        const ok = v.V > 0 && y > 0, bags = ok ? up(need / y) : 0;
+        const sand = bags * 2 * loose, grav = bags * 3 * loose;
+        const water = bags * (m ? 6 * 3.785411784 * bag / (94 * 0.45359237) : 6 * bag / 94);
+        return { ok, m, bag, loose, y, need, bags, sand, grav, water, sw: m ? sand * 85 * K / 1000 : sand * 85 / 2000, gw: m ? grav * 90 * K / 1000 : grav * 90 / 2000 };
+      },
+      qty(v, s) { return this.g(v, s).bags; },
+      calc(v, s) {
+        const g = this.g(v, s), vu = g.m ? "m³" : "ft³", wu = g.m ? " t" : " tons";
+        if (!g.ok) return [["Check the inputs", "Enter the concrete needed above zero", 1]];
+        const vol = x => g.m ? f(x, 2) + " m³" : f(x, 1) + " ft³ (" + f(x / 27, 2) + " yd³)";
+        return [
+          ["Bags of Portland cement", f(g.bags, 0) + " × " + v.bag + (g.m ? " kg" : " lb") + " bags", 1],
+          ["Sand", vol(g.sand)],
+          ["Gravel or crushed stone", vol(g.grav)],
+          ["Water, about", f(g.water, 0) + (g.m ? " L" : " gal")],
+          ["Sand weight, about", f(g.sw, 2) + wu],
+          ["Gravel weight, about", f(g.gw, 2) + wu],
+          ["Sand per bag", f(2 * g.loose, g.m ? 3 : 1) + " " + vu],
+          ["Gravel per bag", f(3 * g.loose, g.m ? 3 : 1) + " " + vu],
+          ["Concrete per bag", f(g.y, g.m ? 3 : 2) + " " + vu]
+        ];
+      },
+      unit: () => "bags", tl: "Total bags of cement",
+      item(v, s) { return [`${v.V} ${s === "m" ? "m³" : "yd³"} of 1:2:3 concrete`, this.g(v, s).bags]; },
+      pr: { m: "per bag", i: "$ per bag" }
     }
   });
 
