@@ -248,6 +248,44 @@
       }
     },
 
+    mulch: {
+      fields: [
+        { id: "L", label: "Bed length", u: "len", def: { m: 6, i: 20 } },
+        { id: "W", label: "Bed width", u: "len", def: { m: 3, i: 10 } },
+        { id: "D", label: "Mulch depth", u: "small", def: { m: 7.5, i: 3 } },
+        { id: "bag", label: "Bag size", opts: s => s === "m" ? [["50", "50 L"], ["60", "60 L"], ["70", "70 L"], ["40", "40 L"]] : [["2", "2 ft³"], ["3", "3 ft³"], ["1.5", "1.5 ft³"]], def: { m: "50", i: "2" } },
+        { id: "w", label: "Extra for settling and uneven beds", u: "pct", def: { m: 0, i: 0 } }
+      ],
+      // Volume = area × depth. 1 yd³ covers 324 ft² at 1 in (UC ANR, Mississippi State Extension).
+      g(v, s) {
+        const m = s === "m", area = v.L * v.W, ok = area > 0 && v.D > 0, bag = +v.bag;
+        const vol = ok ? area * v.D / (m ? 100 : 12) * (1 + v.w / 100) : 0;        // m³ or ft³
+        const bags = ok ? up(m ? vol * 1000 / bag : vol / bag) : 0;
+        return { m, ok, area, bag, vol, bags, perBag: ok ? (m ? bag / 1000 / (v.D / 100) : bag / (v.D / 12)) : 0, perBulk: ok ? (m ? 1 / (v.D / 100) : 324 / v.D) : 0 };
+      },
+      qty(v, s) { return this.g(v, s).bags; },
+      calc(v, s) {
+        const g = this.g(v, s), a = units.area[s];
+        if (!g.ok) return [["Check the inputs", "Enter a length, width and depth above zero", 1]];
+        return g.m ? [
+          ["Bags of mulch", f(g.bags, 0) + " × " + v.bag + " L bags", 1],
+          ["Bulk mulch", f(g.vol, 2) + " m³"],
+          ["Area to cover", f(g.area, 1) + " " + a],
+          ["One bag covers", f(g.perBag, 2) + " " + a + " at this depth"],
+          ["One m³ covers", f(g.perBulk, 1) + " " + a + " at this depth"]
+        ] : [
+          ["Bags of mulch", f(g.bags, 0) + " × " + v.bag + " ft³ bags", 1],
+          ["Bulk mulch", f(g.vol / 27, 2) + " yd³ (" + f(g.vol, 1) + " ft³)"],
+          ["Area to cover", f(g.area, 0) + " " + a],
+          ["One bag covers", f(g.perBag, 1) + " " + a + " at this depth"],
+          ["One cubic yard covers", f(g.perBulk, 0) + " " + a + " at this depth"]
+        ];
+      },
+      unit: () => "bags", tl: "Total bags of mulch",
+      item(v, s) { return [`${v.L} × ${v.W} ${units.len[s]} bed, ${v.D} ${s === "m" ? "cm" : "in"} deep`, this.g(v, s).bags]; },
+      pr: { m: "per bag", i: "$ per bag" }
+    },
+
     block: {
       fields: [
         { id: "L", label: "Wall length", u: "len", def: { m: 12, i: 40 } },
