@@ -1311,7 +1311,7 @@ document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click"
   if (!Array.isArray(list)) list = [];
   const ok = x => x && /^[a-z0-9-]+\.html$/.test(x.f) && typeof x.t === "string";
   list = list.filter(ok);
-  if (document.getElementById("calc")) {
+  if (document.getElementById("calc") && !document.documentElement.classList.contains("embed")) {
     const f = location.pathname.split("/").pop() || "", t = ((document.querySelector("h1") || {}).textContent || "").trim();
     if (ok({ f, t }) && t) {
       list = [{ f, t }].concat(list.filter(x => x.f !== f)).slice(0, 6);
