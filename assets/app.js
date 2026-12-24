@@ -248,6 +248,42 @@
       }
     },
 
+    soil: {
+      fields: [
+        { id: "L", label: "Area length", u: "len", def: { m: 8, i: 25 } },
+        { id: "W", label: "Area width", u: "len", def: { m: 9, i: 30 } },
+        { id: "D", label: "Depth to spread", u: "small", def: { m: 15, i: 6 } },
+        { id: "wt", label: "Weight of soil, ask your supplier", ul: { m: "t/m³", i: "tons/yd³" }, def: { m: 1.3, i: 1.1 } },
+        { id: "bag", label: "Bag size, if buying bags", opts: s => s === "m" ? [["40", "40 L"], ["25", "25 L"], ["50", "50 L"]] : [["0.75", "0.75 ft³"], ["1", "1 ft³"], ["1.5", "1.5 ft³"]], def: { m: "40", i: "0.75" } },
+        { id: "w", label: "Extra for settling or compaction", u: "pct", def: { m: 0, i: 0 } }
+      ],
+      // Volume = area × depth (1 yd³ covers 324 ft² at 1 in, UAF Extension). Weight = volume × the supplier's weight per yd³ or m³.
+      g(v, s) {
+        const m = s === "m", area = v.L * v.W, ok = area > 0 && v.D > 0, bag = +v.bag;
+        const vol = ok ? area * v.D / (m ? 100 : 12) * (1 + v.w / 100) : 0;     // m³ or ft³
+        return { m, ok, area, vol, yd: m ? vol : vol / 27, bags: ok ? up(m ? vol * 1000 / bag : vol / bag) : 0, t: (m ? vol : vol / 27) * Math.max(0, v.wt) };
+      },
+      qty(v, s) { return this.g(v, s).yd; },
+      calc(v, s) {
+        const g = this.g(v, s), a = units.area[s];
+        if (!g.ok) return [["Check the inputs", "Enter a length, width and depth above zero", 1]];
+        return g.m ? [
+          ["Soil to order", f(g.vol, 2) + " m³", 1],
+          ["Weight, about", f(g.t, 2) + " t"],
+          ["Or in bags", f(g.bags, 0) + " × " + v.bag + " L bags"],
+          ["Area", f(g.area, 1) + " " + a]
+        ] : [
+          ["Soil to order", f(g.yd, 2) + " yd³", 1],
+          ["Cubic feet", f(g.vol, 1) + " ft³"],
+          ["Weight, about", f(g.t, 2) + " tons"],
+          ["Or in bags", f(g.bags, 0) + " × " + v.bag + " ft³ bags"],
+          ["Area", f(g.area, 0) + " " + a]
+        ];
+      },
+      unit: s => s === "m" ? "m³" : "yd³", tl: "Total soil",
+      item(v, s) { return [`${v.L} × ${v.W} ${units.len[s]} area, ${v.D} ${s === "m" ? "cm" : "in"} deep`, this.g(v, s).yd]; },
+      pr: { m: "per m³", i: "$ per yd³" }
+    },
     mulch: {
       fields: [
         { id: "L", label: "Bed length", u: "len", def: { m: 6, i: 20 } },
