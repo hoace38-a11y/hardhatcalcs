@@ -278,6 +278,67 @@
       }
     },
 
+    rwall: {
+      fields: [
+        { id: "L", label: "Wall length", u: "len", def: { m: 9, i: 30 } },
+        { id: "H", label: "Wall height above ground", u: "len", def: { m: 0.9, i: 3 } },
+        { id: "bl", label: "Block face length", u: "small", def: { m: 40, i: 16 } },
+        { id: "bh", label: "Block face height", u: "small", def: { m: 15, i: 6 } },
+        { id: "bur", label: "Buried block depth", u: "small", def: { m: 15, i: 6 } },
+        { id: "cap", label: "Cap length", u: "small", def: { m: 40, i: 16 } },
+        { id: "tw", label: "Base trench width", u: "small", def: { m: 60, i: 24 } },
+        { id: "bd", label: "Base gravel depth, compacted", u: "small", def: { m: 15, i: 6 } },
+        { id: "wt", label: "Weight of base gravel", u: "dens", def: { m: 1.65, i: 1.4 } },
+        { id: "w", label: "Extra for cuts and breakage", u: "pct", def: { m: 5, i: 5 } }
+      ],
+      // Rows = (height + buried depth) / block height, rounded up; blocks per row = length / block length, rounded up.
+      // Base = trench width x base depth; drainage rock = 12 in (300 mm) behind the wall over the full block height.
+      g(v, s) {
+        const m = s === "m", k = m ? 100 : 12, Lk = v.L * k, Hk = v.H * k;
+        const ok = v.L > 0 && v.H > 0 && v.bl > 0 && v.bh > 0 && v.cap > 0;
+        const rows = ok ? up((Hk + v.bur) / v.bh) : 0, per = ok ? up(Lk / v.bl) : 0;
+        const blocks = up(rows * per * (1 + v.w / 100)), caps = ok ? up(Lk * (1 + v.w / 100) / v.cap) : 0;
+        const base = v.L * (v.tw / k) * (v.bd / k);                       // ft³ or m³
+        const drain = v.L * (m ? 0.3 : 1) * ((Hk + v.bur) / k);          // ft³ or m³
+        const sug = Math.max(m ? 15 : 6, Hk / 8);                         // 1 in per 8 in of height, at least 6 in
+        return { m, k, ok, rows, per, blocks, caps, base, drain, sug, Hk, eng: m ? v.H > 1.219 : v.H > 4 };
+      },
+      calc(v, s) {
+        const g = this.g(v, s), su = units.small[s];
+        if (!g.ok) return [["Check the inputs", "Enter a length, height and block size above zero", 1]];
+        const yd = x => g.m ? x : x / 27, vu = g.m ? "m³" : "yd³", tu = g.m ? "t" : "tons";
+        const r = [
+          ["Blocks to buy", f(g.blocks, 0) + " blocks", 1],
+          ["Rows of block", f(g.rows, 0) + " rows of " + f(g.per, 0)],
+          ["Cap units", f(g.caps, 0) + " caps"],
+          ["Base gravel", f(yd(g.base), 2) + " " + vu + ", about " + f(yd(g.base) * v.wt, 2) + " " + tu],
+          ["Drainage rock behind the wall", f(yd(g.drain), 2) + " " + vu],
+          ["Buried depth, rule of thumb", "at least " + f(g.sug, 1) + " " + su],
+          ["Wall face above ground", f(v.L * v.H, 1) + " " + units.area[s]]
+        ];
+        if (v.bur < g.sug - 1e-9) r.push(["Check", "Buried depth is less than the rule of thumb"]);
+        if (g.eng) r.push(["Engineer", g.m ? "Over 1.2 m: engineered design required" : "Over 4 ft: engineered design required"]);
+        return r;
+      },
+      math(v, s) {
+        const g = this.g(v, s), su = units.small[s], lu = units.len[s];
+        if (!g.ok) return ["Enter a length, height and block size above zero"];
+        const v3 = g.m ? "m³" : "ft³";
+        const L = [
+          `Rows: (${f(g.Hk, 2)} + ${f(v.bur, 2)} ${su}) ÷ ${f(v.bh, 2)} ${su} = ${f((g.Hk + v.bur) / v.bh, 2)}, rounded up to ${f(g.rows, 0)}`,
+          `Blocks per row: ${f(v.L * g.k, 2)} ${su} ÷ ${f(v.bl, 2)} ${su} = ${f(v.L * g.k / v.bl, 2)}, rounded up to ${f(g.per, 0)}`,
+          `Blocks: ${f(g.rows, 0)} × ${f(g.per, 0)} × ${f(1 + v.w / 100, 4)} = ${f(g.rows * g.per * (1 + v.w / 100), 2)}, rounded up to ${f(g.blocks, 0)}`,
+          `Caps: ${f(v.L * g.k, 2)} ${su} × ${f(1 + v.w / 100, 4)} ÷ ${f(v.cap, 2)} ${su}, rounded up to ${f(g.caps, 0)}`,
+          `Base: ${f(v.L, 2)} ${lu} × ${f(v.tw, 2)} ${su} × ${f(v.bd, 2)} ${su} = ${f(g.base, 2)} ${v3}` + (g.m ? "" : ` = ${f(g.base / 27, 2)} yd³`),
+          `Drainage rock: ${f(v.L, 2)} ${lu} × ${g.m ? "0.3 m" : "1 ft"} × ${f((g.Hk + v.bur) / g.k, 3)} ${lu} = ${f(g.drain, 2)} ${v3}` + (g.m ? "" : ` = ${f(g.drain / 27, 2)} yd³`)
+        ];
+        return L;
+      },
+      qty(v, s) { return this.g(v, s).blocks; },
+      unit: () => "blocks", tl: "Total blocks",
+      item(v, s) { return [`${v.L} ${units.len[s]} wall, ${v.H} ${units.len[s]} high`, this.g(v, s).blocks]; },
+      pr: { m: "per block", i: "$ per block" }
+    },
     soil: {
       fields: [
         { id: "L", label: "Area length", u: "len", def: { m: 8, i: 25 } },
@@ -1233,6 +1294,8 @@
     const save = () => { try { localStorage.setItem(key, JSON.stringify(st)); } catch (e) {} };
 
     const out = () => {
+      const dm = root.querySelector("details.math");
+      if (dm) mathOpen = dm.open;
       const v = vals();
       const bad = shown(v).some(fd => !fd.opts && fd.id !== "pr" && !Number.isFinite(v[fd.id]));
       const rows = bad ? [["Enter a number in every box", "–", 1]] : cal.calc(v, st.s);
