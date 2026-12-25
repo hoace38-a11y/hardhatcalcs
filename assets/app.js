@@ -59,6 +59,36 @@
         const net = Math.max(0, gross - less) * v.n;
         return { net, tot: net * (1 + v.w / 100) };
       },
+      // Step-by-step working for the "Show the math" box; uses the same arithmetic as vol()
+      math(v, s) {
+        const m = s === "m", k = m ? 100 : 12, lu = units.len[s], su = units.small[s], a2 = m ? "m²" : "ft²", v3 = m ? "m³" : "ft³";
+        const L = [], n = v.n, { net, tot } = this.vol(v, s);
+        let g;
+        if (v.shape === "slab") {
+          const ar = v.L * v.W;
+          L.push(`Area: ${f(v.L, 3)} × ${f(v.W, 3)} ${lu} = ${f(ar, 2)} ${a2}`);
+          if (v.op > 0) L.push(`Less openings: ${f(ar, 2)} − ${f(v.op, 2)} = ${f(ar - v.op, 2)} ${a2}`);
+          g = (ar - v.op) * v.D / k;
+          L.push(`Volume: ${f(ar - v.op, 2)} ${a2} × ${f(v.D, 3)} ${su} ÷ ${k} = ${f(g, 3)} ${v3}`);
+        } else if (v.shape === "round") {
+          const ar = Math.PI * v.rd ** 2 / 4; g = ar * v.rt / k;
+          L.push(`Area: π × ${f(v.rd, 3)}² ÷ 4 = ${f(ar, 2)} ${a2}`, `Volume: ${f(ar, 2)} ${a2} × ${f(v.rt, 3)} ${su} ÷ ${k} = ${f(g, 3)} ${v3}`);
+        } else if (v.shape === "rect") {
+          const ar = (v.a / k) * (v.b / k); g = ar * v.H;
+          L.push(`Section: ${f(v.a, 3)} × ${f(v.b, 3)} ${su} = ${f(ar, 3)} ${a2}`, `Volume: ${f(ar, 3)} ${a2} × ${f(v.H, 3)} ${lu} = ${f(g, 3)} ${v3}`);
+        } else if (v.shape === "steps") {
+          const r = v.sr / k, t = v.sn / k, c = Math.round(v.sc); g = v.sw * (t * r * c * (c + 1) / 2 + (v.pl / k) * r * c);
+          L.push(`Steps: ${f(v.sw, 3)} × ${f(r, 3)} × ${f(t, 3)} × ${c} × ${c + 1} ÷ 2${v.pl > 0 ? ` + platform ${f(v.sw, 3)} × ${f(v.pl / k, 3)} × ${f(r * c, 3)}` : ""} = ${f(g, 3)} ${v3}`);
+        } else {
+          const ar = Math.PI * (v.dia / k) ** 2 / 4; g = ar * v.H;
+          L.push(`Area: π × (${f(v.dia, 3)} ${su} ÷ ${k})² ÷ 4 = ${f(ar, 3)} ${a2}`, `Volume: ${f(ar, 3)} ${a2} × ${f(v.H, 3)} ${lu} = ${f(g, 3)} ${v3}`);
+        }
+        if (v.vd > 0) L.push(`Less other voids: ${f(g, 3)} − ${f(v.vd, 3)} = ${f(Math.max(0, g - v.vd), 3)} ${v3}`);
+        if (n !== 1) L.push(`Times ${f(n, 2)}: ${f(Math.max(0, g - v.vd), 3)} × ${f(n, 2)} = ${f(net, 3)} ${v3}`);
+        L.push(`With ${f(v.w, 2)}% waste: ${f(net, 3)} × ${f(1 + v.w / 100, 4)} = ${f(tot, 2)} ${v3}`);
+        if (!m) L.push(`Cubic yards: ${f(tot, 2)} ft³ ÷ 27 = ${f(tot / 27, 2)} yd³`);
+        return L;
+      },
       calc(v, s) {
         const { net, tot } = this.vol(v, s);
         if (s === "m") return [
@@ -264,6 +294,22 @@
         return { m, ok, area, vol, yd: m ? vol : vol / 27, bags: ok ? up(m ? vol * 1000 / bag : vol / bag) : 0, t: (m ? vol : vol / 27) * Math.max(0, v.wt) };
       },
       qty(v, s) { return this.g(v, s).yd; },
+      math(v, s) {
+        const g = this.g(v, s), m = g.m, lu = units.len[s], a2 = m ? "m²" : "ft²";
+        if (!g.ok) return ["Enter a length, width and depth above zero"];
+        const L = [`Area: ${f(v.L, 3)} × ${f(v.W, 3)} ${lu} = ${f(g.area, 2)} ${a2}`];
+        const bagsTxt = (x, n) => Math.abs(x - n) < 1e-6 ? `${f(n, 0)} bags` : `${f(x, 2)}, rounded up to ${f(n, 0)} bags`;
+        if (m) {
+          L.push(`Volume: ${f(g.area, 2)} m² × ${f(v.D, 3)} cm ÷ 100${v.w ? ` × ${f(1 + v.w / 100, 4)}` : ""} = ${f(g.vol, 2)} m³`,
+            `Weight: ${f(g.vol, 2)} m³ × ${f(v.wt, 3)} t/m³ = ${f(g.t, 2)} t`,
+            `Bags: ${f(g.vol * 1000, 0)} L ÷ ${v.bag} L = ${bagsTxt(g.vol * 1000 / +v.bag, g.bags)}`);
+        } else {
+          L.push(`Cubic yards: ${f(g.area, 2)} ft² × ${f(v.D, 3)} in ÷ 324${v.w ? ` × ${f(1 + v.w / 100, 4)}` : ""} = ${f(g.yd, 2)} yd³`,
+            `Weight: ${f(g.yd, 2)} yd³ × ${f(v.wt, 3)} tons/yd³ = ${f(g.t, 2)} tons`,
+            `Bags: ${f(g.vol, 1)} ft³ ÷ ${v.bag} ft³ = ${bagsTxt(g.vol / +v.bag, g.bags)}`);
+        }
+        return L;
+      },
       calc(v, s) {
         const g = this.g(v, s), a = units.area[s];
         if (!g.ok) return [["Check the inputs", "Enter a length, width and depth above zero", 1]];
@@ -1197,6 +1243,7 @@
       last = bad ? null : rows;
       root.querySelector(".out").innerHTML = rows.map(([t, n, big]) =>
         `<div${big ? ' class="big"' : ""}><span>${t}</span><b>${n}</b></div>`).join("") +
+        (cal.math && !bad ? `<details class="math"${mathOpen ? " open" : ""}><summary>Show the math for your numbers</summary><ol>${cal.math(v, st.s).map(x => `<li>${x}</li>`).join("")}</ol></details>` : "") +
         `<p class="acts"><button type="button" data-act="copy">Copy result</button><button type="button" data-act="link">Copy link</button>${cal.item && !bad ? '<button type="button" data-act="add">Add to list</button>' : ""}<button type="button" data-act="print">Print</button><button type="button" data-act="reset">Reset</button></p>`;
       list();
     };
@@ -1212,7 +1259,8 @@
         `<div class="ltot"><span>${cal.tl || "Total, with waste"}</span><b>${f(sum, 2)} ${u}</b></div>` +
         `<p class="acts"><button type="button" data-act="clear">Clear list</button></p>`;
     };
-    let last = null;
+    let last = null, mathOpen = false;
+    root.addEventListener("toggle", e => { if (e.target.matches("details.math")) mathOpen = e.target.open; }, true);
     const copyText = () => {
       const v = vals(), lines = [document.querySelector("h1").textContent];
       for (const fd of shown(v)) {
