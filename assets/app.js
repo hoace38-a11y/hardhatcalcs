@@ -663,18 +663,20 @@
     ftin: {
       one: true,
       fields: [
-        { id: "aF", label: "First length: feet", def: { m: 10, i: 10 } },
-        { id: "aI", label: "First length: inches", def: { m: 6, i: 6 } },
-        { id: "aQ", label: "First length: fraction", opts: SIXT, def: { m: "8", i: "8" } },
-        { id: "op", label: "Operation", opts: [["add", "Add (+)"], ["sub", "Subtract (−)"], ["mul", "Multiply by a number (×)"], ["div", "Divide by a number (÷)"]], def: { m: "add", i: "add" } },
+        { id: "aF", label: "First length: feet", def: { m: 10, i: 10 }, when: v => v.op !== "dec" },
+        { id: "aI", label: "First length: inches", def: { m: 6, i: 6 }, when: v => v.op !== "dec" },
+        { id: "aQ", label: "First length: fraction", opts: SIXT, def: { m: "8", i: "8" }, when: v => v.op !== "dec" },
+        { id: "op", label: "Operation", opts: [["add", "Add (+)"], ["sub", "Subtract (−)"], ["mul", "Multiply by a number (×)"], ["div", "Divide by a number (÷)"], ["dec", "Convert a decimal to feet and inches"]], def: { m: "add", i: "add" } },
+        { id: "x", label: "Decimal length", def: { m: 5.75, i: 5.75 }, when: v => v.op === "dec" },
+        { id: "xu", label: "The decimal is in", opts: [["ft", "Feet"], ["in", "Inches"]], def: { m: "ft", i: "ft" }, when: v => v.op === "dec" },
         { id: "bF", label: "Second length: feet", def: { m: 5, i: 5 }, when: two },
         { id: "bI", label: "Second length: inches", def: { m: 9, i: 9 }, when: two },
         { id: "bQ", label: "Second length: fraction", opts: SIXT, def: { m: "2", i: "2" }, when: two },
-        { id: "k", label: "Number", def: { m: 2, i: 2 }, when: v => !two(v) }
+        { id: "k", label: "Number", def: { m: 2, i: 2 }, when: v => !two(v) && v.op !== "dec" }
       ],
       calc(v) {
         const A = v.aF * 12 + v.aI + +v.aQ / 16, B = v.bF * 12 + v.bI + +v.bQ / 16;
-        const r = v.op === "add" ? A + B : v.op === "sub" ? A - B : v.op === "mul" ? A * v.k : A / v.k;
+        const r = v.op === "dec" ? (v.xu === "in" ? v.x : v.x * 12) : v.op === "add" ? A + B : v.op === "sub" ? A - B : v.op === "mul" ? A * v.k : A / v.k;
         return [
           ["Result, to the nearest 1/16 in", ftin(r), 1],
           ["In inches", f(r, 4) + " in"],
