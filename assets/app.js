@@ -561,6 +561,15 @@
         const a = isRect(v) ? v.L * v.W : isCirc(v) ? Math.PI * v.d ** 2 / 4 : v.b * v.h / 2;
         return a * v.n;
       },
+      math(v, s) {
+        const lu = units.len[s], au = units.area[s], one = this.area(v) / (v.n || 1), a = this.area(v);
+        const L = [isRect(v) ? `Rectangle: ${f(v.L, 3)} × ${f(v.W, 3)} ${lu} = ${f(one, 2)} ${au}`
+          : isCirc(v) ? `Circle: π × ${f(v.d, 3)}² ÷ 4 = ${f(one, 2)} ${au}`
+          : `Triangle: ${f(v.b, 3)} × ${f(v.h, 3)} ÷ 2 = ${f(one, 2)} ${au}`];
+        if (v.n !== 1) L.push(`Times ${f(v.n, 2)}: ${f(one, 2)} × ${f(v.n, 2)} = ${f(a, 2)} ${au}`);
+        L.push(s === "m" ? `In square feet: ${f(a, 2)} m² ÷ 0.092903 = ${f(a / FT2, 1)} ft²` : `In square yards: ${f(a, 2)} ft² ÷ 9 = ${f(a / 9, 2)} yd²`);
+        return L;
+      },
       calc(v, s) {
         const a = this.area(v);
         return s === "m" ? [
@@ -598,6 +607,17 @@
       vol(v, s) {
         const a = isRect(v) ? v.L * v.W : Math.PI * v.d ** 2 / 4;
         return a * v.D / (s === "m" ? 100 : 12) * v.n;
+      },
+      math(v, s) {
+        const m = s === "m", k = m ? 100 : 12, lu = units.len[s], au = units.area[s], su = units.small[s], v3 = m ? "m³" : "ft³";
+        const ar = isRect(v) ? v.L * v.W : Math.PI * v.d ** 2 / 4, one = ar * v.D / k, x = this.vol(v, s), bag = +v.bag;
+        const L = [isRect(v) ? `Area: ${f(v.L, 3)} × ${f(v.W, 3)} ${lu} = ${f(ar, 2)} ${au}` : `Area: π × ${f(v.d, 3)}² ÷ 4 = ${f(ar, 2)} ${au}`,
+          `Volume: ${f(ar, 2)} ${au} × ${f(v.D, 3)} ${su} ÷ ${k} = ${f(one, 3)} ${v3}`];
+        if (v.n !== 1) L.push(`Times ${f(v.n, 2)}: ${f(one, 3)} × ${f(v.n, 2)} = ${f(x, 3)} ${v3}`);
+        if (!m) L.push(`Cubic yards: ${f(x, 2)} ft³ ÷ 27 = ${f(x / 27, 2)} yd³`);
+        const raw = m ? x * 1000 / bag : x / bag;
+        L.push(`Bags: ${m ? f(x * 1000, 0) + " L ÷ " + bag + " L" : f(x, 2) + " ft³ ÷ " + bag + " ft³"} = ${Math.abs(raw - up(raw)) < 1e-6 ? f(up(raw), 0) + " bags" : f(raw, 2) + ", rounded up to " + f(up(raw), 0) + " bags"}`);
+        return L;
       },
       calc(v, s) {
         const x = this.vol(v, s), bag = +v.bag;
