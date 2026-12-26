@@ -287,6 +287,49 @@
       }
     },
 
+    sod: {
+      fields: [
+        { id: "L", label: "Lawn length", u: "len", def: { m: 15, i: 50 } },
+        { id: "W", label: "Lawn width", u: "len", def: { m: 12, i: 40 } },
+        { id: "ex", label: "Area to leave out (beds, patio)", u: "area", def: { m: 0, i: 0 } },
+        { id: "pc", label: "Piece size", opts: s => s === "m" ? [["40x60", "40 × 60 cm slab"], ["40x250", "40 × 250 cm roll"], ["50x200", "50 × 200 cm roll"]] : [["16x24", "16 × 24 in slab"], ["18x24", "18 × 24 in slab"], ["24x60", "2 × 5 ft roll"]], def: { m: "40x60", i: "16x24" } },
+        { id: "pal", label: "Pallet covers, ask your supplier", u: "area", def: { m: 42, i: 450 } },
+        { id: "w", label: "Extra for cuts and edges", u: "pct", def: { m: 5, i: 5 } }
+      ],
+      // Sod to order = (length × width − areas left out) × (1 + extra); pieces and pallets rounded up (MSU and Purdue Extension).
+      g(v, s) {
+        const m = s === "m", [a, b] = String(v.pc).split("x").map(Number), piece = m ? a * b / 1e4 : a * b / 144;
+        const net = Math.max(0, v.L * v.W - v.ex), tot = net * (1 + v.w / 100), ok = net > 0 && piece > 0 && v.pal > 0;
+        return { m, a, b, piece, net, tot, ok, pieces: ok ? up(tot / piece) : 0, pallets: ok ? up(tot / v.pal) : 0, exact: ok ? tot / v.pal : 0 };
+      },
+      calc(v, s) {
+        const g = this.g(v, s), au = units.area[s], d = g.m ? 1 : 0;
+        if (!g.ok) return [["Check the inputs", "Enter a lawn size larger than the area left out", 1]];
+        const pn = g.m ? `${g.a} × ${g.b} cm pieces` : v.pc === "24x60" ? "2 × 5 ft rolls" : `${g.a} × ${g.b} in slabs`;
+        const r = [
+          ["Sod to order", f(g.tot, d) + " " + au, 1],
+          ["Pieces", f(g.pieces, 0) + " × " + pn],
+          ["Pallets", f(g.pallets, 0) + " of " + f(v.pal, 1) + " " + au + " (" + f(g.exact, 2) + " exactly)"],
+          ["Lawn area", f(g.net, d) + " " + au]
+        ];
+        if (!g.m) r.splice(3, 0, ["In square yards", f(g.tot / 9, 1) + " yd²"]);
+        return r;
+      },
+      math(v, s) {
+        const g = this.g(v, s), au = units.area[s], lu = units.len[s];
+        if (!g.ok) return ["Enter a lawn size larger than the area left out"];
+        const L = [`Lawn: ${f(v.L, 3)} × ${f(v.W, 3)} ${lu}${v.ex ? ` − ${f(v.ex, 2)} ${au}` : ""} = ${f(g.net, 2)} ${au}`,
+          `With ${f(v.w, 2)}% extra: ${f(g.net, 2)} × ${f(1 + v.w / 100, 4)} = ${f(g.tot, 2)} ${au}`,
+          `One piece: ${g.a} × ${g.b} ${g.m ? "cm" : "in"} = ${f(g.piece, 3)} ${au}`,
+          `Pieces: ${f(g.tot, 2)} ÷ ${f(g.piece, 3)} = ${f(g.tot / g.piece, 2)}, rounded up to ${f(g.pieces, 0)}`,
+          `Pallets: ${f(g.tot, 2)} ÷ ${f(v.pal, 2)} = ${f(g.exact, 2)}, rounded up to ${f(g.pallets, 0)}`];
+        return L;
+      },
+      qty(v, s) { return this.g(v, s).tot; },
+      unit: s => units.area[s], tl: "Total sod",
+      item(v, s) { return [`${v.L} × ${v.W} ${units.len[s]} lawn`, this.g(v, s).tot]; },
+      pr: { m: "per m²", i: "$ per ft²" }
+    },
     rwall: {
       fields: [
         { id: "L", label: "Wall length", u: "len", def: { m: 9, i: 30 } },
