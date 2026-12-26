@@ -261,6 +261,15 @@
       ],
       pr: { m: "per tonne", i: "$ per ton" },
       qty(v, s) { const m = s === "m", vol = v.L * v.W * v.D / (m ? 100 : 12); return (m ? vol : vol / 27) * (1 + v.w / 100) * v.dn; },
+      math(v, s) {
+        const m = s === "m", k = m ? 100 : 12, ar = v.L * v.W, vol = ar * v.D / k, net = m ? vol : vol / 27, tot = net * (1 + v.w / 100);
+        const L = [`Area: ${f(v.L, 3)} × ${f(v.W, 3)} ${units.len[s]} = ${f(ar, 2)} ${units.area[s]}`,
+          `Volume: ${f(ar, 2)} ${units.area[s]} × ${f(v.D, 3)} ${units.small[s]} ÷ ${k} = ${f(vol, 3)} ${m ? "m³" : "ft³"}`];
+        if (!m) L.push(`Cubic yards: ${f(vol, 3)} ft³ ÷ 27 = ${f(net, 3)} yd³`);
+        L.push(`With ${f(v.w, 2)}% extra: ${f(net, 3)} × ${f(1 + v.w / 100, 4)} = ${f(tot, 2)} ${m ? "m³" : "yd³"}`,
+          `Weight: ${f(tot, 2)} ${m ? "m³" : "yd³"} × ${f(v.dn, 3)} ${units.dens[s]} = ${f(tot * v.dn, 2)} ${m ? "t" : "tons"}`);
+        return L;
+      },
       calc(v, s) {
         const m = s === "m", vol = v.L * v.W * v.D / (m ? 100 : 12), a = units.area[s];
         const net = m ? vol : vol / 27, tot = net * (1 + v.w / 100), wt = tot * v.dn;
@@ -407,6 +416,22 @@
         return { m, ok, area, bag, vol, bags, perBag: ok ? (m ? bag / 1000 / (v.D / 100) : bag / (v.D / 12)) : 0, perBulk: ok ? (m ? 1 / (v.D / 100) : 324 / v.D) : 0 };
       },
       qty(v, s) { return this.g(v, s).bags; },
+      math(v, s) {
+        const g = this.g(v, s), a = units.area[s];
+        if (!g.ok) return ["Enter a length, width and depth above zero"];
+        const ex = v.w ? ` × ${f(1 + v.w / 100, 4)}` : "", raw = g.m ? g.vol * 1000 / g.bag : g.vol / g.bag;
+        const bags = Math.abs(raw - g.bags) < 1e-6 ? `${f(g.bags, 0)} bags` : `${f(raw, 2)}, rounded up to ${f(g.bags, 0)} bags`;
+        return g.m ? [
+          `Area: ${f(v.L, 3)} × ${f(v.W, 3)} m = ${f(g.area, 2)} ${a}`,
+          `Volume: ${f(g.area, 2)} ${a} × ${f(v.D, 3)} cm ÷ 100${ex} = ${f(g.vol, 3)} m³`,
+          `Bags: ${f(g.vol * 1000, 1)} L ÷ ${v.bag} L = ${bags}`
+        ] : [
+          `Area: ${f(v.L, 3)} × ${f(v.W, 3)} ft = ${f(g.area, 2)} ${a}`,
+          `Volume: ${f(g.area, 2)} ${a} × ${f(v.D, 3)} in ÷ 12${ex} = ${f(g.vol, 2)} ft³`,
+          `Cubic yards: ${f(g.vol, 2)} ft³ ÷ 27 = ${f(g.vol / 27, 2)} yd³`,
+          `Bags: ${f(g.vol, 2)} ft³ ÷ ${v.bag} ft³ = ${bags}`
+        ];
+      },
       calc(v, s) {
         const g = this.g(v, s), a = units.area[s];
         if (!g.ok) return [["Check the inputs", "Enter a length, width and depth above zero", 1]];
