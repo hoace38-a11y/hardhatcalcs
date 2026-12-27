@@ -330,6 +330,54 @@
       item(v, s) { return [`${v.L} × ${v.W} ${units.len[s]} lawn`, this.g(v, s).tot]; },
       pr: { m: "per m²", i: "$ per ft²" }
     },
+    grout: {
+      fields: [
+        { id: "A", label: "Area to grout", u: "area", def: { m: 10, i: 100 } },
+        { id: "L", label: "Tile length", u: "fine", def: { m: 300, i: 12 } },
+        { id: "W", label: "Tile width", u: "fine", def: { m: 300, i: 12 } },
+        { id: "j", label: "Joint width", opts: s => s === "m" ? [["1.5", "1.5 mm"], ["2", "2 mm"], ["3", "3 mm"], ["5", "5 mm"], ["6", "6 mm"], ["10", "10 mm"], ["12", "12 mm"]] : [["0.0625", "1/16 in"], ["0.125", "1/8 in"], ["0.1875", "3/16 in"], ["0.25", "1/4 in"], ["0.375", "3/8 in"], ["0.5", "1/2 in"]], def: { m: "3", i: "0.125" } },
+        { id: "d", label: "Joint depth, usually the tile thickness", opts: s => s === "m" ? [["6", "6 mm"], ["8", "8 mm"], ["10", "10 mm"], ["12", "12 mm"], ["20", "20 mm"]] : [["0.25", "1/4 in"], ["0.3125", "5/16 in"], ["0.375", "3/8 in"], ["0.5", "1/2 in"], ["0.75", "3/4 in"]], def: { m: "10", i: "0.375" } },
+        { id: "wt", label: "Dry grout per volume of joint", ul: { m: "kg/m³", i: "lb/ft³" }, def: { m: 1600, i: 100 } },
+        { id: "bag", label: "Bag size", ul: { m: "kg", i: "lb" }, def: { m: 5, i: 25 } },
+        { id: "w", label: "Extra for mixing and cleanup", u: "pct", def: { m: 10, i: 10 } }
+      ],
+      // Joint share of the surface = (L + W + J) × J ÷ ((L + J) × (W + J)); grout = area × share × depth × dry grout per volume.
+      // At 100 lb/ft³ this lands within about 5% of Custom Building Products' published sanded grout coverage chart.
+      g(v, s) {
+        const m = s === "m", J = Number(v.j), D = Number(v.d), mod = (v.L + J) * (v.W + J);
+        const share = mod > 0 ? (v.L + v.W + J) * J / mod : 0, vol = v.A * share * D / (m ? 1000 : 12);
+        const wt = vol * v.wt, buy = wt * (1 + v.w / 100), ok = v.A > 0 && v.L > 0 && v.W > 0 && v.wt > 0 && v.bag > 0;
+        return { m, J, D, mod, share, vol, wt, buy, ok, bags: ok ? up(buy / v.bag) : 0, len: ok ? v.A * share / (J / (m ? 1000 : 12)) : 0, per: ok && wt > 0 ? v.A * v.bag / wt : 0 };
+      },
+      calc(v, s) {
+        const g = this.g(v, s), wu = g.m ? "kg" : "lb", au = units.area[s];
+        if (!g.ok) return [["Check the inputs", "Enter an area, a tile size, a grout weight and a bag size above zero", 1]];
+        const lim = g.m ? 3 : 0.125;  // Custom TDS-369 / TDS-360: non-sanded up to 1/8 in (3 mm), sanded 1/8 to 1/2 in
+        const type = g.J < lim ? "Non-sanded" : g.J > lim ? "Sanded" : "Sanded or non-sanded";
+        return [
+          ["Grout to buy", f(g.buy, 2) + " " + wu, 1],
+          ["Bags", f(g.bags, 0) + " × " + f(v.bag, 2) + " " + wu],
+          ["Without extra", f(g.wt, 2) + " " + wu],
+          ["One bag covers, about", f(g.per, 0) + " " + au],
+          ["Usual grout type", type],
+          ["Grout lines to fill", f(g.len, 0) + " " + (g.m ? "m" : "ft")]
+        ];
+      },
+      math(v, s) {
+        const g = this.g(v, s), lu = g.m ? "mm" : "in", au = units.area[s], vu = g.m ? "m³" : "ft³", wu = g.m ? "kg" : "lb";
+        if (!g.ok) return ["Enter an area, a tile size, a grout weight and a bag size above zero"];
+        return [`Tile plus one joint: (${f(v.L, 3)} + ${f(g.J, 4)}) × (${f(v.W, 3)} + ${f(g.J, 4)}) = ${f(g.mod, 2)} ${lu}²`,
+          `Joint share of the surface: (${f(v.L, 3)} + ${f(v.W, 3)} + ${f(g.J, 4)}) × ${f(g.J, 4)} ÷ ${f(g.mod, 2)} = ${f(g.share, 4)} (${f(g.share * 100, 2)}%)`,
+          `Joint volume: ${f(v.A, 2)} ${au} × ${f(g.share, 4)} × ${f(g.D, 4)} ${lu} ÷ ${g.m ? "1,000" : "12"} = ${f(g.vol, g.m ? 6 : 4)} ${vu}`,
+          `Grout: ${f(g.vol, g.m ? 6 : 4)} ${vu} × ${f(v.wt, 1)} ${wu}/${vu} = ${f(g.wt, 2)} ${wu}`,
+          `With ${f(v.w, 2)}% extra: ${f(g.wt, 2)} × ${f(1 + v.w / 100, 4)} = ${f(g.buy, 2)} ${wu}`,
+          `Bags: ${f(g.buy, 2)} ÷ ${f(v.bag, 2)} = ${f(g.buy / v.bag, 2)}, rounded up to ${f(g.bags, 0)}`];
+      },
+      qty(v, s) { return this.g(v, s).bags; },
+      unit: () => "bags", tl: "Total bags of grout",
+      item(v, s) { return [`${v.L} × ${v.W} ${s === "m" ? "mm" : "in"} tile, ${v.A} ${units.area[s]}`, this.g(v, s).bags]; },
+      pr: { m: "per bag", i: "$ per bag" }
+    },
     rwall: {
       fields: [
         { id: "L", label: "Wall length", u: "len", def: { m: 9, i: 30 } },
