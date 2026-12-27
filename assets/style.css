@@ -182,3 +182,11 @@ main[class^="c-"] .tool h1::before{content:"";position:absolute;left:0;top:0;wid
 @keyframes hdraw{to{stroke-dashoffset:0}}
 @keyframes hroof{from{transform:translateY(-14px);opacity:0}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){.hero-art .m{stroke-dashoffset:0}}
+.tblw{overflow-x:auto;margin:8px 0 6px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.qref{width:100%;margin:0;font-size:15px}
+.qref th{background:color-mix(in srgb,var(--cat,var(--blue)) 12%,var(--card));white-space:nowrap}
+.qref th,.qref td{padding:9px 14px;white-space:nowrap}
+@media (max-width:640px){.qref{font-size:14px}.qref th,.qref td{padding:8px 10px}}
+.qref tbody tr:nth-child(even){background:color-mix(in srgb,var(--cat,var(--blue)) 4%,transparent)}
+.qref tbody tr:last-child td{border-bottom:0}
+p.small{font-size:14px;color:var(--mute);margin-top:6px}
