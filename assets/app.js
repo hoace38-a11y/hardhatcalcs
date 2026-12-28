@@ -330,6 +330,57 @@
       item(v, s) { return [`${v.L} × ${v.W} ${units.len[s]} lawn`, this.g(v, s).tot]; },
       pr: { m: "per m²", i: "$ per ft²" }
     },
+    insul: {
+      fields: [
+        { id: "L", label: "Attic length", u: "len", def: { m: 10, i: 40 } },
+        { id: "W", label: "Attic width", u: "len", def: { m: 9, i: 30 } },
+        { id: "R", label: "Target R-value for the attic", ul: { m: "RSI (m²·K/W)", i: "R" }, def: { m: 8.6, i: 49 } },
+        { id: "ex", label: "Existing insulation depth", u: "fine", def: { m: 0, i: 0 } },
+        { id: "mat", label: "Loose-fill material to add", opts: () => [["cel", "Cellulose, R-3.2 per inch"], ["fg", "Fiberglass, R-2.2 per inch"], ["rw", "Rock wool, R-3.0 per inch"]], def: { m: "cel", i: "cel" } },
+        { id: "cov", label: "Coverage per bag, from the bag chart", u: "area", def: { m: 0, i: 0 } }
+      ],
+      // R per inch: low end of the DOE settled ranges (cellulose 3.2-3.8, fiberglass 2.2-2.7, rock wool 3.0-3.3);
+      // existing insulation counted at R-3 per inch, as ENERGY STAR's attic check assumes. Settling: cellulose about 20%, fiberglass and rock wool 2-4%.
+      MAT: { cel: [3.2, 0.20, "cellulose"], fg: [2.2, 0.04, "fiberglass"], rw: [3.0, 0.04, "rock wool"] },
+      g(v, s) {
+        const m = s === "m", k = 0.17611 / 25.4, mt = this.MAT[v.mat] || this.MAT.cel;
+        const per = m ? mt[0] * k : mt[0], exPer = m ? 3 * k : 3;   // R (or RSI) per inch (or per mm)
+        const A = v.L * v.W, have = v.ex * exPer, need = Math.max(0, v.R - have), dep = need / per;
+        const vol = A * dep / (m ? 1000 : 12), ok = A > 0 && v.R > 0;
+        return { m, mt, per, exPer, A, have, need, dep, blow: dep * (1 + mt[1]), vol, ok, bags: ok && v.cov > 0 && need > 0 ? up(A / v.cov) : 0 };
+      },
+      calc(v, s) {
+        const g = this.g(v, s), du = g.m ? "mm" : "in", ru = g.m ? "RSI " : "R-";
+        if (!g.ok) return [["Check the inputs", "Enter the attic size and a target R-value above zero", 1]];
+        if (g.need <= 0) return [["Depth to add", "0 " + du, 1], ["R-value you have now", ru + f(g.have, g.m ? 2 : 1)], ["Already at or above the target", "No insulation needed"]];
+        return [
+          ["Depth to add (settled)", f(g.dep, g.m ? 0 : 1) + " " + du, 1],
+          ["Blow it about", f(g.blow, g.m ? 0 : 1) + " " + du + " deep, allowing " + f(g.mt[1] * 100, 0) + "% settling"],
+          ["R-value you have now", ru + f(g.have, g.m ? 2 : 1)],
+          ["R-value to add", ru + f(g.need, g.m ? 2 : 1)],
+          ["Settled volume", g.m ? f(g.vol, 2) + " m³" : f(g.vol / 27, 2) + " yd³ (" + f(g.vol, 0) + " ft³)"],
+          ["Bags", g.bags ? f(g.bags, 0) + " at " + f(v.cov, 1) + " " + units.area[s] + " each" : "Enter the coverage from the bag chart"],
+          ["Attic floor area", f(g.A, 1) + " " + units.area[s]]
+        ];
+      },
+      math(v, s) {
+        const g = this.g(v, s), du = g.m ? "mm" : "in", lu = units.len[s], au = units.area[s], ru = g.m ? "RSI" : "R";
+        if (!g.ok) return ["Enter the attic size and a target R-value above zero"];
+        const out = [`Area: ${f(v.L, 2)} × ${f(v.W, 2)} ${lu} = ${f(g.A, 2)} ${au}`,
+          `R you have now: ${f(v.ex, 2)} ${du} × ${f(g.exPer, g.m ? 4 : 1)} ${ru} per ${g.m ? "mm" : "inch"} = ${f(g.have, 2)}`,
+          `R to add: ${f(v.R, 2)} − ${f(g.have, 2)} = ${f(g.need, 2)}`];
+        if (g.need <= 0) return out.concat(["Nothing to add"]);
+        out.push(`Depth: ${f(g.need, 2)} ÷ ${f(g.per, g.m ? 4 : 1)} ${ru} per ${g.m ? "mm" : "inch"} of ${g.mt[2]} = ${f(g.dep, 2)} ${du}`,
+          `Blown depth: ${f(g.dep, 2)} × ${f(1 + g.mt[1], 2)} = ${f(g.blow, 2)} ${du}`,
+          `Volume: ${f(g.A, 2)} ${au} × ${f(g.dep, 2)} ${du} ÷ ${g.m ? "1,000" : "12"} = ${f(g.vol, 2)} ${g.m ? "m³" : "ft³"}`);
+        if (g.bags) out.push(`Bags: ${f(g.A, 2)} ÷ ${f(v.cov, 2)} = ${f(g.A / v.cov, 2)}, rounded up to ${f(g.bags, 0)}`);
+        return out;
+      },
+      qty(v, s) { return this.g(v, s).bags; },
+      unit: () => "bags", tl: "Total bags of insulation",
+      item(v, s) { return [`${v.L} × ${v.W} ${units.len[s]} attic`, this.g(v, s).bags]; },
+      pr: { m: "per bag", i: "$ per bag" }
+    },
     grout: {
       fields: [
         { id: "A", label: "Area to grout", u: "area", def: { m: 10, i: 100 } },

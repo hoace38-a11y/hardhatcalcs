@@ -190,3 +190,20 @@ main[class^="c-"] .tool h1::before{content:"";position:absolute;left:0;top:0;wid
 .qref tbody tr:nth-child(even){background:color-mix(in srgb,var(--cat,var(--blue)) 4%,transparent)}
 .qref tbody tr:last-child td{border-bottom:0}
 p.small{font-size:14px;color:var(--mute);margin-top:6px}
+.dg .ins{fill:light-dark(#f3d27a,#6b5a2a);stroke:var(--ink);stroke-width:1.5}
+/* ---- Colour and type polish (28/12) ---- */
+main[class^="c-"] article h2{position:relative;padding-left:16px}
+main[class^="c-"] article h2::before{content:"";position:absolute;left:0;top:.18em;bottom:.18em;width:5px;border-radius:3px;background:linear-gradient(180deg,var(--cat),color-mix(in srgb,var(--cat) 45%,var(--acc)))}
+main[class^="c-"] .formula{background:color-mix(in srgb,var(--cat) 8%,var(--card));border:1px solid color-mix(in srgb,var(--cat) 22%,var(--line));border-left:4px solid var(--cat)}
+main[class^="c-"] article .tbl th{background:color-mix(in srgb,var(--cat) 12%,var(--card))}
+main[class^="c-"] article a{text-decoration-color:color-mix(in srgb,var(--cat) 55%,transparent);text-underline-offset:3px}
+main[class^="c-"] details.faq summary,main[class^="c-"] article details summary{color:var(--ink)}
+article p,article li{text-wrap:pretty}
+article h2,article h3,h1{text-wrap:balance}
+.facts b{color:var(--acc)}
+.embcat h2{position:relative;padding-left:16px}
+.embcat h2::before{content:"";position:absolute;left:0;top:.18em;bottom:.18em;width:5px;border-radius:3px;background:var(--cat)}
+.emb{border:1px solid var(--line);border-top:3px solid var(--cat);border-radius:12px;padding:14px 16px;margin:12px 0;background:var(--card)}
+.emb h3{margin:0 0 4px;font-size:18px}
+.emb .small{margin:0 0 10px}
+.emb .cite{background:var(--bg);font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
