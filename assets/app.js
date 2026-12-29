@@ -735,6 +735,46 @@
       }
     },
 
+    cweight: {
+      fields: [
+        { id: "shape", label: "Shape", opts: [["rect", "Slab, wall or block"], ["circle", "Round column or pier"]], def: { m: "rect", i: "rect" } },
+        { id: "L", label: "Length", u: "len", def: { m: 3, i: 10 }, when: isRect },
+        { id: "W", label: "Width", u: "len", def: { m: 3, i: 10 }, when: isRect },
+        { id: "D", label: "Thickness", u: "small", def: { m: 10, i: 4 }, when: isRect },
+        { id: "d", label: "Diameter", u: "small", def: { m: 30, i: 12 }, when: isCirc },
+        { id: "h", label: "Height", u: "len", def: { m: 1.2, i: 4 }, when: isCirc },
+        { id: "n", label: "How many", def: { m: 1, i: 1 } },
+        { id: "den", label: "Concrete type", opts: s => s === "m" ? [["2400", "Normal-weight, 2,400 kg/m³"], ["2240", "Normal-weight, 2,240 kg/m³"], ["1840", "Structural lightweight, 1,840 kg/m³"], ["1440", "Structural lightweight, 1,440 kg/m³"]] : [["150", "Normal-weight, 150 lb/ft³"], ["140", "Normal-weight, 140 lb/ft³"], ["115", "Structural lightweight, 115 lb/ft³"], ["90", "Structural lightweight, 90 lb/ft³"]], def: { m: "2400", i: "150" } }
+      ],
+      // NRMCA CIP 36: normal-weight 140-150 lb/ft3 (2,240-2,400 kg/m3); structural lightweight about 90-115 lb/ft3 (1,440-1,840 kg/m3)
+      g(v, s) {
+        const m = s === "m", k = m ? 100 : 12, den = Number(v.den);
+        const one = isRect(v) ? v.L * v.W * v.D / k : Math.PI * (v.d / k) ** 2 / 4 * v.h;
+        const vol = one * v.n, wt = vol * den;
+        return { m, k, den, one, vol, wt, pc: one * den, ok: vol > 0 };
+      },
+      calc(v, s) {
+        const g = this.g(v, s);
+        if (!g.ok) return [["Check the inputs", "Enter sizes and a count above zero", 1]];
+        if (g.m) return [["Weight", f(g.wt, 0) + " kg", 1], ["In tonnes", f(g.wt / 1000, 2) + " t"], ["Each piece", f(g.pc, 0) + " kg"],
+          ["Volume", f(g.vol, 3) + " m³"], ["Weight of 1 m³", f(g.den, 0) + " kg"]];
+        return [["Weight", f(g.wt, 0) + " lb", 1], ["In US tons", f(g.wt / 2000, 2) + " tons (2,000 lb)"], ["Each piece", f(g.pc, 0) + " lb"],
+          ["Volume", f(g.vol / 27, 2) + " yd³ (" + f(g.vol, 1) + " ft³)"], ["Weight of 1 yd³", f(g.den * 27, 0) + " lb"]];
+      },
+      math(v, s) {
+        const g = this.g(v, s), lu = units.len[s], su = units.small[s], v3 = g.m ? "m³" : "ft³", wu = g.m ? "kg" : "lb";
+        if (!g.ok) return ["Enter sizes and a count above zero"];
+        const out = [isRect(v) ? `Volume of one: ${f(v.L, 3)} × ${f(v.W, 3)} ${lu} × ${f(v.D, 3)} ${su} ÷ ${g.k} = ${f(g.one, 3)} ${v3}`
+          : `Volume of one: π × (${f(v.d, 3)} ${su} ÷ ${g.k})² ÷ 4 × ${f(v.h, 3)} ${lu} = ${f(g.one, 3)} ${v3}`];
+        if (v.n !== 1) out.push(`Volume: ${f(g.one, 3)} × ${f(v.n, 0)} = ${f(g.vol, 3)} ${v3}`);
+        out.push(`Weight: ${f(g.vol, 3)} ${v3} × ${f(g.den, 0)} ${wu}/${v3} = ${f(g.wt, 0)} ${wu}`,
+          g.m ? `Tonnes: ${f(g.wt, 0)} ÷ 1,000 = ${f(g.wt / 1000, 2)} t` : `Tons: ${f(g.wt, 0)} ÷ 2,000 = ${f(g.wt / 2000, 2)} tons`);
+        return out;
+      },
+      qty(v, s) { return this.g(v, s).wt / (s === "m" ? 1000 : 2000); },
+      unit: s => s === "m" ? "t" : "tons", tl: "Total weight",
+      item(v, s) { return [isRect(v) ? `${v.L} × ${v.W} ${units.len[s]} × ${v.D} ${units.small[s]}` : `${v.d} ${units.small[s]} × ${v.h} ${units.len[s]} round`, this.g(v, s).wt / (s === "m" ? 1000 : 2000)]; }
+    },
     cuyd: {
       fields: [
         { id: "shape", label: "Shape", opts: [["rect", "Rectangle or square"], ["circle", "Circle"]], def: { m: "rect", i: "rect" } },
