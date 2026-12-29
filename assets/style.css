@@ -207,3 +207,5 @@ article h2,article h3,h1{text-wrap:balance}
 .emb h3{margin:0 0 4px;font-size:18px}
 .emb .small{margin:0 0 10px}
 .emb .cite{background:var(--bg);font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+.logo svg{width:34px;height:34px;border-radius:8px}
+.logo .lc{color:#f5821f}
