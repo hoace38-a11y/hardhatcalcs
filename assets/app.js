@@ -287,6 +287,59 @@
       }
     },
 
+    carpet: {
+      fields: [
+        { id: "L", label: "Room length", u: "len", def: { m: 5, i: 15 } },
+        { id: "W", label: "Room width", u: "len", def: { m: 4, i: 13 } },
+        { id: "rw", label: "Roll width", opts: s => s === "m" ? [["3.66", "3.66 m (12 ft)"], ["4.11", "4.11 m (13 ft 6 in)"], ["4.57", "4.57 m (15 ft)"]] : [["12", "12 ft"], ["13.5", "13 ft 6 in"], ["15", "15 ft"]], def: { m: "3.66", i: "12" } },
+        { id: "dir", label: "Pieces run along the", opts: () => [["len", "Room length"], ["wid", "Room width"]], def: { m: "len", i: "len" } },
+        { id: "t", label: "Trim allowance at each wall", u: "fine", def: { m: 75, i: 3 } }
+      ],
+      // Pieces run the same way (CRI 105 5.2); at least 3 in extra at each wall for trimming (CRI 105 5.3).
+      // Pieces across = (cross size + 2 trims) / roll width, rounded up; each piece = run size + 2 trims.
+      lay(a, b, R, t) {
+        const run = a + 2 * t, cross = b + 2 * t, n = up(cross / R);
+        return { run, cross, n, lin: n * run, buy: n * run * R };
+      },
+      g(v, s) {
+        const m = s === "m", R = Number(v.rw), t = v.t / (m ? 1000 : 12), ok = v.L > 0 && v.W > 0 && R > 0 && v.t >= 0;
+        const along = v.dir === "wid" ? [v.W, v.L] : [v.L, v.W];
+        const p = this.lay(along[0], along[1], R, t), q = this.lay(along[1], along[0], R, t);
+        const k = m ? 1 : 9, area = v.L * v.W;
+        return { m, R, t, ok, p, q, area, k, buy: p.buy / k, room: area / k, other: q.buy / k };
+      },
+      calc(v, s) {
+        const g = this.g(v, s), lu = units.len[s], au = g.m ? "m²" : "yd²", d = 2;
+        if (!g.ok) return [["Check the inputs", "Enter the room length, width and a roll width", 1]];
+        const seams = n => n > 1 ? `${n - 1} seam${n > 2 ? "s" : ""}` : "no seams";
+        const r = [
+          ["Carpet to buy", f(g.buy, d) + " " + au, 1],
+          ["Cut from the roll", `${g.p.n} × ${f(g.p.run, 2)} ${lu} = ${f(g.p.lin, 2)} ${lu}`],
+          ["Seams", g.p.n > 1 ? f(g.p.n - 1, 0) : "None, one piece"],
+          ["Room area", f(g.room, d) + " " + au + (g.m ? "" : " (" + f(g.area, 1) + " ft²)")],
+          ["Extra over the room", f(g.buy > 0 ? (g.buy - g.room) / g.buy * 100 : 0, 0) + "%"],
+          ["Turned the other way", f(g.other, d) + " " + au + ", " + seams(g.q.n)],
+          ["Pad (cushion)", f(g.room, d) + " " + au]
+        ];
+        return r;
+      },
+      math(v, s) {
+        const g = this.g(v, s), lu = units.len[s], fu = units.fine[s];
+        if (!g.ok) return ["Enter the room length, width and a roll width"];
+        const [a, b] = v.dir === "wid" ? [v.W, v.L] : [v.L, v.W];
+        const L = [`Width to cover: ${f(b, 3)} + 2 × ${f(v.t, 2)} ${fu} = ${f(g.p.cross, 3)} ${lu}`,
+          `Pieces: ${f(g.p.cross, 3)} ÷ ${f(g.R, 2)} ${lu} roll = ${f(g.p.cross / g.R, 3)}, rounded up to ${g.p.n}`,
+          `Each piece: ${f(a, 3)} + 2 × ${f(v.t, 2)} ${fu} = ${f(g.p.run, 3)} ${lu}`,
+          `Cut from the roll: ${g.p.n} × ${f(g.p.run, 3)} = ${f(g.p.lin, 3)} ${lu}`];
+        if (g.m) L.push(`To buy: ${f(g.p.lin, 3)} × ${f(g.R, 2)} = ${f(g.buy, 2)} m²`, `Room: ${f(v.L, 3)} × ${f(v.W, 3)} = ${f(g.area, 2)} m²`);
+        else L.push(`To buy: ${f(g.p.lin, 3)} × ${f(g.R, 2)} = ${f(g.p.buy, 2)} ft² ÷ 9 = ${f(g.buy, 2)} yd²`, `Room: ${f(v.L, 3)} × ${f(v.W, 3)} = ${f(g.area, 2)} ft² ÷ 9 = ${f(g.room, 2)} yd²`);
+        return L;
+      },
+      qty(v, s) { return this.g(v, s).buy; },
+      unit: s => s === "m" ? "m²" : "yd²", tl: "Total carpet",
+      item(v, s) { return [`${v.L} × ${v.W} ${units.len[s]} room`, this.g(v, s).buy]; },
+      pr: { m: "per m²", i: "$ per yd²" }
+    },
     sod: {
       fields: [
         { id: "L", label: "Lawn length", u: "len", def: { m: 15, i: 50 } },
