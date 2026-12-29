@@ -208,4 +208,5 @@ article h2,article h3,h1{text-wrap:balance}
 .emb .small{margin:0 0 10px}
 .emb .cite{background:var(--bg);font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
 .logo svg{width:34px;height:34px;border-radius:8px}
-.logo .lc{color:#f5821f}
+.logo .lc{color:#ffa257}
+.fcol .logo .lc{color:inherit}
