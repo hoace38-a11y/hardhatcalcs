@@ -340,6 +340,61 @@
       item(v, s) { return [`${v.L} × ${v.W} ${units.len[s]} room`, this.g(v, s).buy]; },
       pr: { m: "per m²", i: "$ per yd²" }
     },
+    postcon: {
+      fields: [
+        { id: "n", label: "Number of posts", def: { m: 10, i: 10 } },
+        { id: "post", label: "Post", opts: s => s === "m" ? [["s90", "100 × 100 mm timber (90 mm actual)"], ["s140", "150 × 150 mm timber (140 mm actual)"], ["r60", "60 mm round steel"], ["r76", "76 mm round steel"], ["r100", "100 mm round"]] : [["s3.5", "4 × 4 wood (3.5 in actual)"], ["s5.5", "6 × 6 wood (5.5 in actual)"], ["r2.375", "2 3/8 in round steel"], ["r2.875", "2 7/8 in round steel"], ["r4", "4 in round"]], def: { m: "s90", i: "s3.5" } },
+        { id: "hd", label: "Hole diameter", u: "small", def: { m: 30, i: 12 } },
+        { id: "dep", label: "Hole depth", u: "small", def: { m: 90, i: 36 } },
+        { id: "gb", label: "Gravel in the bottom", u: "small", def: { m: 15, i: 6 } },
+        { id: "top", label: "Left at the top for soil", u: "small", def: { m: 8, i: 3 } },
+        { id: "h", label: "Post height above ground", u: "len", def: { m: 1.8, i: 6 } },
+        { id: "w", label: "Extra for oversized holes", u: "pct", def: { m: 10, i: 10 } }
+      ],
+      // Concrete fills the hole between the gravel base and the soil cap, around the post (QUIKRETE Setting Posts:
+      // 6 in gravel, concrete to 3-4 in below grade). Yields: 50 lb fast-setting 0.375 ft3, 80 lb 0.60, 60 lb 0.45,
+      // 50 lb all-purpose gravel 0.5 ft3 (QUIKRETE product data). Hole: 3 x post width; depth 1/3-1/2 of the height above ground.
+      g(v, s) {
+        const m = s === "m", sh = String(v.post)[0], size = parseFloat(String(v.post).slice(1)), ps = m ? size / 10 : size;
+        const hole = Math.PI * v.hd ** 2 / 4, postA = sh === "s" ? ps * ps : Math.PI * ps ** 2 / 4, fill = v.dep - v.gb - v.top;
+        const ok = v.n > 0 && v.hd > ps && fill > 0 && v.gb >= 0 && v.top >= 0 && v.w >= 0 && v.h >= 0;
+        const k = m ? 1e6 : 1728, x = 1 + v.w / 100;            // small units cubed -> m3 or ft3
+        const per = (hole - postA) * fill / k, perW = per * x, tot = perW * v.n;
+        const grav = hole * v.gb / k * x * v.n, toFt3 = q => m ? q / 0.028316846592 : q;
+        const hs = m ? v.h * 100 : v.h * 12;                     // height above ground in cm or in
+        return { m, ok, ps, hole, postA, fill, per, perW, tot, grav, ft: toFt3(tot), gft: toFt3(grav), pft: toFt3(perW), hs };
+      },
+      calc(v, s) {
+        const g = this.g(v, s), su = units.small[s];
+        if (!g.ok) return [["Check the inputs", "The hole must be wider than the post and deeper than the gravel plus the soil at the top", 1]];
+        const vol = (q, ft) => g.m ? f(q, 3) + " m³ (" + f(q * 1000, 0) + " L)" : f(ft, 2) + " ft³ (" + f(ft / 27, 2) + " yd³)";
+        return [
+          ["50 lb bags of fast-setting mix", f(up(g.ft / 0.375), 0), 1],
+          ["Per post", f(g.pft / 0.375, 1) + " bags, " + vol(g.perW, g.pft)],
+          ["Concrete for all the posts", vol(g.tot, g.ft)],
+          ["Or 80 lb bags of concrete mix", f(up(g.ft / 0.6), 0)],
+          ["Or 60 lb bags of concrete mix", f(up(g.ft / 0.45), 0)],
+          ["Gravel for the bases", vol(g.grav, g.gft) + ", " + f(up(g.gft / 0.5), 0) + " bags of 50 lb"],
+          ["Hole QUIKRETE suggests for this post", f(3 * g.ps, 1) + " " + su + " wide, " + f(g.hs / 3, 0) + " to " + f(g.hs / 2, 0) + " " + su + " of post in the ground, plus the gravel"]
+        ];
+      },
+      math(v, s) {
+        const g = this.g(v, s), su = units.small[s], k = g.m ? "1,000,000" : "1,728", vu = g.m ? "m³" : "ft³";
+        if (!g.ok) return ["The hole must be wider than the post and deeper than the gravel plus the soil at the top"];
+        const sh = String(v.post)[0] === "s";
+        return [`Concrete height: ${f(v.dep, 2)} − ${f(v.gb, 2)} gravel − ${f(v.top, 2)} soil = ${f(g.fill, 2)} ${su}`,
+          `Hole area: π × ${f(v.hd, 2)}² ÷ 4 = ${f(g.hole, 2)} ${su}²`,
+          sh ? `Post area: ${f(g.ps, 2)} × ${f(g.ps, 2)} = ${f(g.postA, 2)} ${su}²` : `Post area: π × ${f(g.ps, 3)}² ÷ 4 = ${f(g.postA, 2)} ${su}²`,
+          `Per post: (${f(g.hole, 2)} − ${f(g.postA, 2)}) × ${f(g.fill, 2)} ÷ ${k} = ${f(g.per, 4)} ${vu}`,
+          `With ${f(v.w, 0)}% extra: ${f(g.per, 4)} × ${f(1 + v.w / 100, 2)} = ${f(g.perW, 4)} ${vu}`,
+          `All posts: ${f(g.perW, 4)} × ${f(v.n, 0)} = ${f(g.tot, 3)} ${vu}`,
+          `Fast-setting bags: ${f(g.ft, 2)} ft³ ÷ 0.375 = ${f(g.ft / 0.375, 2)}, rounded up to ${f(up(g.ft / 0.375), 0)}`];
+      },
+      qty(v, s) { return up(this.g(v, s).ft / 0.375); },
+      unit: () => "bags", tl: "Total bags of fast-setting mix",
+      item(v, s) { return [`${v.n} posts, Ø${v.hd} ${units.small[s]} × ${v.dep} ${units.small[s]} holes`, this.qty(v, s)]; },
+      pr: { m: "per bag", i: "$ per bag" }
+    },
     sod: {
       fields: [
         { id: "L", label: "Lawn length", u: "len", def: { m: 15, i: 50 } },
