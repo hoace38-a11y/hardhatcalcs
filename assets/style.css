@@ -210,3 +210,4 @@ article h2,article h3,h1{text-wrap:balance}
 .logo svg{width:34px;height:34px;border-radius:8px}
 .logo .lc{color:#ffa257}
 .fcol .logo .lc{color:inherit}
+.next{margin:14px 0 0;font-size:15px;color:var(--mute)}.next a{font-weight:600}.embed .next{display:none}
