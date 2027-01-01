@@ -391,6 +391,62 @@
       item(v, s) { return [`Dig ${v.L} × ${v.W} × ${v.D} ${units.len[s]}, ${(this.SOILS[v.soil] || this.SOILS.loam)[2]}`, this.qty(v, s)]; },
       pr: { m: "per load", i: "$ per load" }
     },
+    stucco: {
+      fields: [
+        { id: "L", label: "Total length of the walls", u: "len", def: { m: 30, i: 100 } },
+        { id: "H", label: "Wall height", u: "len", def: { m: 2.7, i: 9 } },
+        { id: "op", label: "Doors and windows, total", u: "area", def: { m: 9, i: 100 } },
+        { id: "sys", label: "Stucco system", opts: s => s === "m"
+            ? [["3", "3 coats over metal lath (22 mm)"], ["2", "2 coats on block or concrete (13 mm)"], ["1", "1-coat fiber stucco over lath (13 mm)"]]
+            : [["3", "3 coats over metal lath (7/8 in)"], ["2", "2 coats on block or concrete (1/2 in)"], ["1", "1-coat fiber stucco over lath (1/2 in)"]], def: { m: "3", i: "3" } },
+        { id: "w", label: "Extra for waste", u: "pct", def: { m: 15, i: 15 } }
+      ],
+      // Coat thickness in inches: 3 coats = 3/8 scratch + 3/8 brown + 1/8 finish (QUIKRETE Stucco Selector Guide, ASTM C926);
+      // 2 coats on solid bases and QUIKRETE 1-coat FRS = 3/8 base + 1/8 finish (FRS guide spec: 1/2 in nominal).
+      // IRC R703.7: 3 coats over metal or wire lath, at least 2 over masonry or concrete.
+      // QUIKRETE data sheets: an 80 lb bag of base coat or finish coat stucco yields about 0.75 ft3 (21 L).
+      // Metal lath: 27 x 96 in sheets (18 ft2), plus 10% for laps and cutting.
+      SYS: { "3": [0.75, true, "3/4 in base (3/8 scratch + 3/8 brown) + 1/8 in finish = 7/8 in", "19 mm base (9.5 + 9.5) + 3.2 mm finish = 22 mm"],
+             "2": [0.375, false, "3/8 in base + 1/8 in finish = 1/2 in", "9.5 mm base + 3.2 mm finish = 13 mm"],
+             "1": [0.375, true, "3/8 in fiber base + 1/8 in finish = 1/2 in", "9.5 mm fiber base + 3.2 mm finish = 13 mm"] },
+      g(v, s) {
+        const m = s === "m", sy = this.SYS[v.sys] || this.SYS["3"];
+        const gross = v.L * v.H, net = gross - v.op, ok = v.L > 0 && v.H > 0 && v.op >= 0 && net > 0 && v.w >= 0;
+        const tb = m ? sy[0] * 0.0254 : sy[0] / 12, tf = m ? 0.125 * 0.0254 : 0.125 / 12;
+        const fac = 1 + v.w / 100, vb = net * tb, vf = net * tf, bag = m ? 0.75 * 0.0283168 : 0.75;
+        const sheet = m ? 0.6858 * 2.4384 : 18;
+        return { m, ok, sy, gross, net, tb, tf, fac, vb, vf, vbw: vb * fac, vfw: vf * fac, bag, sheet,
+          nb: up(vb * fac / bag), nf: up(vf * fac / bag), ns: sy[1] ? up(net * 1.1 / sheet) : 0 };
+      },
+      calc(v, s) {
+        const g = this.g(v, s), a = units.area[s], c = g.m ? "m³" : "ft³", bg = g.m ? "bags of 36 kg (80 lb)" : "bags of 80 lb";
+        if (!g.ok) return [["Check the inputs", "Length and height must be more than zero, and the doors and windows less than the wall area", 1]];
+        return [
+          ["Base coat stucco", f(g.nb, 0) + " " + bg, 1],
+          ["Finish coat stucco", f(g.nf, 0) + " " + bg],
+          ["Metal lath", g.sy[1] ? f(g.ns, 0) + (g.m ? " sheets of 686 × 2438 mm" : " sheets of 27 × 96 in") : "None: the base coat goes straight onto the block or concrete"],
+          ["Wall area to cover", f(g.net, 1) + " " + a],
+          ["Mixed stucco, with waste", f(g.vbw + g.vfw, g.m ? 3 : 2) + " " + c],
+          ["Thickness used", g.sy[g.m ? 3 : 2]]
+        ];
+      },
+      math(v, s) {
+        const g = this.g(v, s), a = units.area[s], c = g.m ? "m³" : "ft³";
+        if (!g.ok) return ["Length and height must be more than zero, and the doors and windows less than the wall area"];
+        const cv = g.m ? " ÷ 1000" : " ÷ 12";
+        const out = [`Wall: ${f(v.L, 2)} × ${f(v.H, 2)} = ${f(g.gross, 2)} ${a}, minus ${f(v.op, 2)} ${a} of openings = ${f(g.net, 2)} ${a}`,
+          `Base coat: ${f(g.net, 2)} × ${g.m ? f(g.tb * 1000, 2) : f(g.sy[0], 3)}${cv} = ${f(g.vb, 3)} ${c}; + ${f(v.w, 0)}% = ${f(g.vbw, 3)} ${c}`,
+          `Base coat bags: ${f(g.vbw, 3)} ÷ ${f(g.bag, 4)} ${c} per bag = ${f(g.vbw / g.bag, 2)}, rounded up to ${f(g.nb, 0)}`,
+          `Finish coat: ${f(g.net, 2)} × ${g.m ? "3.175" : "0.125"}${cv} = ${f(g.vf, 3)} ${c}; + ${f(v.w, 0)}% = ${f(g.vfw, 3)} ${c}`,
+          `Finish coat bags: ${f(g.vfw, 3)} ÷ ${f(g.bag, 4)} = ${f(g.vfw / g.bag, 2)}, rounded up to ${f(g.nf, 0)}`];
+        if (g.sy[1]) out.push(`Metal lath: ${f(g.net, 2)} × 1.10 ÷ ${f(g.sheet, 3)} ${a} per sheet = ${f(g.net * 1.1 / g.sheet, 2)}, rounded up to ${f(g.ns, 0)}`);
+        return out;
+      },
+      qty(v, s) { const g = this.g(v, s); return g.nb + g.nf; },
+      unit: () => "bags", tl: "Total bags of stucco",
+      item(v, s) { return [`Stucco ${v.L} × ${v.H} ${units.len[s]}`, this.qty(v, s)]; },
+      pr: { m: "per bag", i: "$ per bag" }
+    },
     postcon: {
       fields: [
         { id: "n", label: "Number of posts", def: { m: 10, i: 10 } },
