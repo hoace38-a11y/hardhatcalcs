@@ -340,6 +340,57 @@
       item(v, s) { return [`${v.L} × ${v.W} ${units.len[s]} room`, this.g(v, s).buy]; },
       pr: { m: "per m²", i: "$ per yd²" }
     },
+    excav: {
+      fields: [
+        { id: "L", label: "Length at the bottom", u: "len", def: { m: 9, i: 30 } },
+        { id: "W", label: "Width at the bottom", u: "len", def: { m: 6, i: 20 } },
+        { id: "D", label: "Depth", u: "len", def: { m: 1.8, i: 6 } },
+        { id: "sl", label: "Side slope (horizontal : vertical)", opts: s => [["0", s === "m" ? "Vertical sides (shored, or under 1.5 m deep)" : "Vertical sides (shored, or under 5 ft deep)"], ["0.75", "3/4 : 1, OSHA Type A soil"], ["1", "1 : 1, OSHA Type B soil"], ["1.5", "1 1/2 : 1, OSHA Type C soil"]], def: { m: "1", i: "1" } },
+        { id: "soil", label: "Soil", opts: () => [["sand", "Sand or gravel"], ["loam", "Loam (common earth)"], ["clay", "Clay"], ["rock", "Blasted rock"]], def: { m: "loam", i: "loam" } },
+        { id: "cap", label: "Truck capacity (loose)", ul: { m: "m³", i: "yd³" }, def: { m: 8, i: 10 } }
+      ],
+      // Bank = in the ground; loose = dug out (swell); compacted = placed back as fill. Factors from the US Army/USMC
+      // manual Earthmoving Operations, TM 3-34.62 Table 1-1. Side slopes: OSHA 29 CFR 1926 Subpart P App. B Table B-1.
+      // Volume of a pit with equal side slopes k (prismoidal formula, exact): L*W*D + k*D^2*(L+W) + 4/3*k^2*D^3.
+      SOILS: { sand: [1.11, 0.95, "sand or gravel"], loam: [1.25, 0.90, "loam"], clay: [1.43, 0.90, "clay"], rock: [1.50, 1.30, "blasted rock"] },
+      g(v, s) {
+        const m = s === "m", k = parseFloat(v.sl) || 0, sf = this.SOILS[v.soil] || this.SOILS.loam;
+        const ok = v.L > 0 && v.W > 0 && v.D > 0 && v.cap > 0;
+        const base = v.L * v.W * v.D, sides = k * v.D ** 2 * (v.L + v.W), ends = 4 / 3 * k ** 2 * v.D ** 3;
+        const bank = base + sides + ends, bv = m ? bank : bank / 27;
+        const loose = bv * sf[0], comp = bv * sf[1];
+        return { m, ok, k, sf, base, sides, ends, bank, bv, loose, comp, tl: v.L + 2 * k * v.D, tw: v.W + 2 * k * v.D, loads: up(loose / v.cap) };
+      },
+      calc(v, s) {
+        const g = this.g(v, s), vu = g.m ? "m³" : "yd³";
+        if (!g.ok) return [["Check the inputs", "Length, width, depth and truck capacity must be more than zero", 1]];
+        return [
+          ["Soil to dig out (in the ground)", f(g.bv, 1) + " " + vu, 1],
+          ["Loose soil to haul away", f(g.loose, 1) + " " + vu + ", " + f((g.sf[0] - 1) * 100, 0) + "% more than in the ground"],
+          ["Truckloads", f(g.loads, 0) + " loads of " + f(v.cap, 1) + " " + vu],
+          ["If it goes back as compacted fill", f(g.comp, 1) + " " + vu],
+          ["Opening at the top", f(g.tl, 2) + " × " + f(g.tw, 2) + " " + units.len[s]],
+          ["Factors used for " + g.sf[2], "× " + f(g.sf[0], 2) + " dug out, × " + f(g.sf[1], 2) + " compacted"]
+        ];
+      },
+      math(v, s) {
+        const g = this.g(v, s), vu = g.m ? "m³" : "yd³", c = g.m ? "m³" : "ft³";
+        if (!g.ok) return ["Length, width, depth and truck capacity must be more than zero"];
+        const out = [`Box: ${f(v.L, 2)} × ${f(v.W, 2)} × ${f(v.D, 2)} = ${f(g.base, 2)} ${c}`];
+        if (g.k) out.push(`Sloped sides: ${f(g.k, 2)} × ${f(v.D, 2)}² × (${f(v.L, 2)} + ${f(v.W, 2)}) = ${f(g.sides, 2)} ${c}`,
+          `Corners: 4 ÷ 3 × ${f(g.k, 2)}² × ${f(v.D, 2)}³ = ${f(g.ends, 2)} ${c}`,
+          `In the ground: ${f(g.base, 2)} + ${f(g.sides, 2)} + ${f(g.ends, 2)} = ${f(g.bank, 2)} ${c}`);
+        if (!g.m) out.push(`${f(g.bank, 2)} ft³ ÷ 27 = ${f(g.bv, 2)} yd³`);
+        out.push(`Loose: ${f(g.bv, 2)} × ${f(g.sf[0], 2)} = ${f(g.loose, 2)} ${vu}`,
+          `Compacted: ${f(g.bv, 2)} × ${f(g.sf[1], 2)} = ${f(g.comp, 2)} ${vu}`,
+          `Truckloads: ${f(g.loose, 2)} ÷ ${f(v.cap, 2)} = ${f(g.loose / v.cap, 2)}, rounded up to ${f(g.loads, 0)}`);
+        return out;
+      },
+      qty(v, s) { return this.g(v, s).loads; },
+      unit: () => "loads", tl: "Total truckloads",
+      item(v, s) { return [`Dig ${v.L} × ${v.W} × ${v.D} ${units.len[s]}, ${(this.SOILS[v.soil] || this.SOILS.loam)[2]}`, this.qty(v, s)]; },
+      pr: { m: "per load", i: "$ per load" }
+    },
     postcon: {
       fields: [
         { id: "n", label: "Number of posts", def: { m: 10, i: 10 } },
